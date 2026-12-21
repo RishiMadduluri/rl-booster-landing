@@ -38,6 +38,10 @@ for task in a.tasks.split(","):
             fn, label = (lambda e: agent(e)), f"PPO-{ck['cfg']['mode']} s{ck['cfg']['seed']} ({ck['cfg']['task']})"
         elif name == "lcvx":
             c = LCvxController(env.veh, env.world); fn, hook, label = (lambda e: c(e.state())), c.reset, "LCvx + cascade"
+        elif name == "tuned_est":
+            from booster.estimator import StateEstimator
+            c = cascade_from_gains(json.load(open("booster/tuned_gains_est.json"))[task]["params"], env.veh, env.world)
+            est = StateEstimator(env); fn, label = (lambda e: c(est(e.state()))), "Cascade (search-tuned) + Kalman filter"
         elif name == "tuned":
             c = cascade_from_gains(json.load(open("booster/tuned_gains.json"))[task]["params"], env.veh, env.world)
             fn, label = (lambda e: c(e.state())), "Cascade (search-tuned)"

@@ -158,3 +158,38 @@ def test_timestep_halving_converges():
             env.step(act(env, throttle=0.3, gx=0.3, ay=0.2), auto_reset=False)
         finals.append(env.pos[0].clone())
     assert (finals[0] - finals[1]).norm().item() < 1.0
+
+
+def test_estimator_beats_raw_sensors():
+    """The Kalman filter must track the true state better than the raw noisy measurements do."""
+    import json, os
+    from booster.controllers import cascade_from_gains
+    from booster.estimator import StateEstimator
+    g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains.json")))["landing_burn_sensed"]["params"]
+    env = BoosterEnv(64, "landing_burn_sensed", seed=3)
+    c, est = cascade_from_gains(g, env.veh, env.world), StateEstimator(env)
+    raw, fil = [], []
+    for t in range(240):
+        s = env.state(); q = est(s)
+        if t > 60:
+            raw.append((s["pos"] - env.pos).std()); fil.append((q["pos"] - env.pos).std())
+            raw.append(5 * (s["vel"] - env.vel).std()); fil.append(5 * (q["vel"] - env.vel).std())
+        env.step(c(q), auto_reset=False)
+    assert torch.stack(fil).mean() < 0.6 * torch.stack(raw).mean()
+
+
+def test_sched_zero_action_is_the_tuned_cascade():
+    import json, os
+    from booster.controllers import cascade_from_gains
+    from booster.estimator import StateEstimator
+    from booster.ppo import Agent, PPOConfig, N_SCHED
+    g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains.json")))["landing_burn_sensed"]["params"]
+    env = BoosterEnv(16, "landing_burn_sensed", seed=5)
+    ag = Agent(PPOConfig(mode="sched", estimator=True, gains=json.dumps(g)), env)
+    c, est = cascade_from_gains(g, env.veh, env.world), StateEstimator(env)
+    for t in range(200):
+        a = c(est(env.state()))
+        _, ctx = ag.features(env, env.observe(noisy=False))
+        b = ag.to_env_action(torch.zeros(16, N_SCHED), ctx)
+        assert torch.allclose(a, b, atol=1e-4)
+        env.step(a, auto_reset=False)

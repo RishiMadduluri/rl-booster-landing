@@ -65,7 +65,7 @@ class AttitudeAllocator:
 
 
 # gains that multiply (n, 2) vectors: need a trailing axis when they are given per environment
-_VEC_GAINS = ("a_lat_brake", "vh_max", "tau_hold", "tau_v")
+_VEC_GAINS = ("dist_ff", "a_lat_brake", "vh_max", "tau_hold", "tau_v")
 
 
 def cascade_from_gains(gains, veh=None, world=None):
@@ -87,7 +87,8 @@ class CascadeController:
                  ign_frac=0.78, tilt_max=math.radians(15), kv=2.0, v_td=1.5, aim_below=0.0, lat_lead=2.5, h_tail=40.0, tail_margin=1.5,
                  lateral="pd", lat_div=4.0, tau_min=1.5, vh_max=15.0, tau_v=2.0, tilt_per_m=0.08,
                  a_lat_brake=0.8, h_null=120.0, tau_hold=30.0, glide=False,
-                 glide_aoa_max=math.radians(8)):
+                 glide_aoa_max=math.radians(8), dist_ff=1.0):
+        self.dist_ff = dist_ff
         self.veh = veh or Vehicle()
         self.world = world or World()
         self.brake_frac, self.ign_frac = brake_frac, ign_frac
@@ -153,6 +154,8 @@ class CascadeController:
         # the last few metres: stop chasing position, just null horizontal speed
         near = (h < 8.0).unsqueeze(-1)
         ah = torch.where(near, -1.5 * vh, ah)
+        if "dist" in s:      # cancel the estimated disturbance (wind force, mass and thrust errors) while the engine burns
+            ah, az = ah - self.dist_ff * s["dist"][:, :2], az - s["dist"][:, 2]
         aT = self.shape(torch.cat([ah, az.unsqueeze(-1)], -1), h, m)
         return aT, ignite
 

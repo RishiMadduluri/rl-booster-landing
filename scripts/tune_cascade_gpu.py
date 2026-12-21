@@ -7,21 +7,27 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np, torch
 from booster.env import BoosterEnv, LANDED, CAUGHT
 from booster.controllers import cascade_from_gains
+from booster.estimator import StateEstimator
 p = argparse.ArgumentParser(); p.add_argument("--task", default="landing_burn"); p.add_argument("--device", default="cuda")
 p.add_argument("--minutes", type=float, default=25); p.add_argument("--pop", type=int, default=64); p.add_argument("--n", type=int, default=256)
-p.add_argument("--out", required=True); a = p.parse_args()
+p.add_argument("--estimator", action="store_true", help="fly on the Kalman filter (booster/estimator.py) and also tune its wind correction")
+p.add_argument("--start", default="", help="gains JSON to start the search from"); p.add_argument("--out", required=True); a = p.parse_args()
 SPACE = dict(brake_frac=(0.5, 0.92, 0.72), ign_frac=(0.55, 1.0, 0.78), kv=(0.8, 4, 2), lat_lead=(0, 6, 2.5), h_tail=(10, 80, 40),
              tail_margin=(0.3, 3.5, 1.5), lat_div=(1.5, 6, 4), vh_max=(8, 35, 15), tau_v=(0.6, 3.5, 2), tilt_per_m=(0.04, 0.3, 0.08),
              a_lat_brake=(0.3, 3, 0.8), h_null=(5, 150, 120), tau_hold=(3, 40, 30), tilt_max_deg=(8, 25, 15),
              glide_aoa_deg=(0, 15, 0), att_wn=(0.8, 2.6, 1.4), att_zeta=(0.6, 1.4, 0.9))
+if a.estimator: SPACE["dist_ff"] = (0.0, 1.2, 0.0)
+if a.start:
+    for k, v in json.load(open(a.start))[a.task]["params"].items(): SPACE[k] = (*SPACE[k][:2], v)
 K = list(SPACE); lo, hi, d0 = (np.array([SPACE[k][i] for k in K], float) for i in range(3))
 @torch.no_grad()
 def score(X, n, seed):
     env = BoosterEnv(len(X) * n, a.task, device=a.device, seed=seed); env.abort_climb = True   # a lit climb never lands: stop early
     g = torch.tensor(X, device=a.device, dtype=torch.float32).repeat_interleave(n, 0)
     c = cascade_from_gains({k: g[:, i] for i, k in enumerate(K)}, env.veh, env.world)
+    est = StateEstimator(env) if a.estimator else (lambda s: s)
     for t in range(1400):
-        env.step(c(env.state()), auto_reset=False)
+        env.step(c(est(env.state())), auto_reset=False)
         if t % 20 == 0 and env.done.all(): break
     ok = (env.code == LANDED) | (env.code == CAUGHT)
     return ok.float().view(len(X), n).mean(1).cpu().numpy()
