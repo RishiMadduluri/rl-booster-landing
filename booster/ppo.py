@@ -129,9 +129,12 @@ class Agent:
             self.wide = CascadeController(env.veh, env.world, tilt_per_m=0.15, tilt_max=math.radians(20))
         self.net = ActorCritic(env.obs_dim, self.act_dim, cfg.hidden, cfg.init_log_std, extra, priv).to(self.device)
         self.rms = RunningMeanStd(env.obs_dim + extra + priv, self.device)
-        if self.guided:      # ignition fires on the first crossing and cannot be undone: explore it gently,
-            with torch.no_grad():      # or every training episode lights too early, stops high up and climbs away
-                self.net.log_std[3] = -2.5
+        if self.guided:
+            # Explore gently. The throttle floor (40%) clips noise on one side, so large noise raises the mean
+            # thrust, the stage stops above the deck and climbs away (87% of episodes at std 0.37). Ignition
+            # fires on the first crossing and cannot be undone, so noise there means lighting early.
+            with torch.no_grad():
+                self.net.log_std.copy_(torch.tensor([-2.3, -1.5, -1.5, -2.5]))
 
     # ---- guided mode
     def _guided_features(self, env, obs):
@@ -218,6 +221,7 @@ def train(cfg: PPOConfig):
     os.makedirs(cfg.out, exist_ok=True)
     env = BoosterEnv(cfg.n_envs, cfg.task, device=cfg.device, seed=cfg.seed)
     env.shaping_gamma = 1.0 if cfg.mode == "guided" else 0.99    # 1.0: no per-step bonus for loitering
+    env.abort_climb = cfg.mode == "guided"
     agent = Agent(cfg, env)
     if cfg.init_from:
         agent.load(cfg.init_from)

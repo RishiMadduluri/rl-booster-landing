@@ -86,6 +86,7 @@ class BoosterEnv:
         self.ctrl_dt = self.world.dt * self.world.substeps
         self.obs_dim, self.act_dim = OBS_DIM, ACT_DIM
         self.shaping_gamma = 0.99    # the trainer sets this to its own discount
+        self.abort_climb = False     # training only: end episodes that climb with the engine lit (it cannot hover)
         self._sens = None            # last sensor-noise draw, shared by observe() and state()
         self._alloc()
         self.reset()
@@ -359,6 +360,8 @@ class BoosterEnv:
         mark(tilt > math.radians(60), TILT)
         mark((self.pos[:, :2].norm(dim=-1) > 3000) | (self.pos[:, 2] > 8000), OOB)
         mark(self.t >= self.world.max_time, TIMEOUT)
+        if self.abort_climb:
+            mark(self.lit & (self.vel[:, 2] > 5.0), TIMEOUT)
         self.code = code
         return newly
 
