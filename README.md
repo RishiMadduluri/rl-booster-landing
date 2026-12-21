@@ -18,8 +18,17 @@ python scripts/mujoco_view.py --task terminal                             # watc
 python scripts/evaluate.py --tasks drop,terminal,landing_burn --controllers cascade --episodes 500
 python scripts/train.py --task terminal --mode residual --device cuda --n-envs 4096 --n-steps 32 --total-steps 5e7
 python scripts/render.py --task terminal --checkpoint runs/terminal_residual_s0/last.pt   # 3-D HTML replay + plots
+python scripts/build_showcase.py        # the demo page: webcast-style feeds, cascade vs convex vs RL on the same starts
 ```
-Linux/Mac: same commands with `source .venv/bin/activate`. HPC3: `bash hpc3/setup.sh`, then `sbatch hpc3/train.slurm` or `bash hpc3/curriculum.sh residual`. Rented GPU: [cloud/runpod.md](cloud/runpod.md) (the whole planned sweep is estimated at $5-18).
+
+## The showcase (`showcase/index.html`)
+`scripts/build_showcase.py` flies every controller from the **same** starting states in MuJoCo and builds one page:
+- **Webcast layout**: two feeds side by side like a landing broadcast: an onboard camera on the interstage looking down the side at the legs, plume and deck, and a director feed that cuts from a long-lens tracking shot on the shore to a deck camera on the drone ship (or a tower-base and catch-arm camera for the chopstick catch). A telemetry strip shows speed in km/h, altitude, a T+ clock and the event timeline (engine start, legs deploy, touchdown).
+- **Compare layout**: one feed per controller, same start, same clock, with outcome badges.
+- Particle plume that splashes across the deck, legs that swing out in the last ~160 m, chopstick arms that close on the pins.
+- A wind-robustness chart, success by stage, and the held-out results table.
+Rebuild it after any training run; on HPC3 the first prompt does this for you. No logos or branding of any real company are used.
+Linux/Mac: same commands with `source .venv/bin/activate`. HPC3: paste `hpc3/FIRST_PROMPT.md` into a Claude Code session on the cluster; it sets up the env, benchmarks a GPU node, submits `hpc3/sweep.sh` and rebuilds the showcase from the trained checkpoints. Rented GPU: [cloud/runpod.md](cloud/runpod.md) (the whole planned sweep is estimated at $5-18).
 
 ## Curriculum stages (`booster/params.py`)
 | Stage | Start | What makes it hard |
@@ -53,10 +62,10 @@ What it says: the classical stack is strong on the short stages and falls apart 
 
 ## Layout
 ```
-booster/  params.py  env.py  mujoco_env.py  controllers.py  ppo.py  evaluate.py  viewer_template.html
-scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py
+booster/  params.py  env.py  mujoco_env.py  controllers.py  ppo.py  evaluate.py  viewer_template.html  showcase_template.html
+scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py  build_showcase.py  tune_cascade.py  fuel_gap.py
 tests/    test_physics.py  test_mujoco.py
-hpc3/     setup.sh  train.slurm  curriculum.sh  apptainer.slurm
+hpc3/     setup.sh  train.slurm  sweep.sh  curriculum.sh  apptainer.slurm  FIRST_PROMPT.md
 cloud/    runpod.md
 renders/  HTML replays and plots      runs/  checkpoints and logs      results/  tables
 ```
