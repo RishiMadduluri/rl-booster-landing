@@ -53,6 +53,7 @@ class PPOConfig:
     init_from: str = ""           # warm-start checkpoint (curriculum)
     target_kl: float = 0.0        # > 0: adapt the learning rate to this KL
     estimator: bool = False       # guided: base and policy fly on the Kalman filter's state, not the raw sensors
+    wind: bool = False            # with estimator: also estimate the wind (for the airflow-aware cascade, gain aero=1)
     gains: str = ""               # guided: JSON of tuned cascade gains for the base (kept in the checkpoint)
     std_floor: float = 0.0        # guided: keep exploration above this fraction of its initial std
     chunk: int = 20               # sched: control steps per decision (20 = 1 s)
@@ -117,8 +118,9 @@ GUIDE_LOG_STD = (-2.3, -1.5, -1.5, -2.5)
 # sched mode: (gain, range); the gain is multiplied by exp(range * a), except the additive ones below
 SCHED = (("kv", 0.5), ("tau_v", 0.5), ("tau_hold", 0.7), ("h_null", 0.7), ("a_lat_brake", 0.5), ("tail_margin", 0.6),
          ("brake_frac", 0.25), ("tilt_per_m", 0.5))
+SCHED_AERO = SCHED + (("tilt_max", 0.5), ("vh_max", 0.5))     # airflow-aware base: also how far to lean and how fast to divert
 N_SCHED = len(SCHED) + 4               # + ignition point (0.15), wind correction (0.6), lateral push x and y (0.8 m/s^2)
-SCHED_LOG_STD = (-1.4,) * N_SCHED
+SCHED_LOG_STD = -1.4
 TAUS = (0.3, 1.0, 3.0)                 # s, filter time constants for the guided features
 N_GUIDE = 12 + 5 + 2 + 4 + 6 * len(TAUS)
 N_PRIV = 2 + 8 + 2 + 3 + 3 + 1
@@ -140,15 +142,18 @@ class Agent:
         self.cfg = cfg
         self.device = env.device
         self.sched = cfg.mode == "sched"
+        self.knobs, self.push = SCHED, 0.8
         self.guided = cfg.mode in ("guided", "sched")       # both use the guidance-level features and critic
         self.base = CascadeController(env.veh, env.world) if cfg.mode in ("residual", "guided", "sched") else None
         extra, priv, self.act_dim = (env.act_dim if self.base else 0), 0, env.act_dim   # residual also sees the base action
         if self.guided:
-            extra, priv, self.act_dim = N_GUIDE + 3 * cfg.estimator, N_PRIV, 4
+            extra, priv, self.act_dim = N_GUIDE + 3 * cfg.estimator + 2 * cfg.wind, N_PRIV, 4
             g = json.loads(cfg.gains) if cfg.gains else {}
             self.base = cascade_from_gains(g, env.veh, env.world)
             if self.sched:
-                self.act_dim, self.fly = N_SCHED, cascade_from_gains(g, env.veh, env.world)
+                if self.base.aero > 0:
+                    self.knobs, self.push = SCHED_AERO, 2.0
+                self.act_dim, self.fly = len(self.knobs) + 4, cascade_from_gains(g, env.veh, env.world)
             self.wide = CascadeController(env.veh, env.world, tilt_per_m=max(0.15, self.base.tilt_per_m),
                                           tilt_max=max(math.radians(20), self.base.tilt_max))
         self.net = ActorCritic(env.obs_dim, self.act_dim, cfg.hidden, cfg.init_log_std, extra, priv).to(self.device)
@@ -161,20 +166,24 @@ class Agent:
                 self.net.log_std.copy_(torch.tensor(self.log_std0()) + math.log(cfg.guide_std))
 
     def log_std0(self):
-        return SCHED_LOG_STD if self.sched else GUIDE_LOG_STD
+        return (SCHED_LOG_STD,) * self.act_dim if self.sched else GUIDE_LOG_STD
 
     # ---- sched mode
     def _sched_action(self, raw, ctx):
         env, s, _, h = ctx
         raw = raw.clamp(-1, 1).to(env.dtype)
-        b, c, k = self.base, self.fly, len(SCHED)
-        for i, (name, rng) in enumerate(SCHED):
+        b, c, k = self.base, self.fly, len(self.knobs)
+        for i, (name, rng) in enumerate(self.knobs):
             v = getattr(b, name) * torch.exp(rng * raw[:, i])
             setattr(c, name, v.unsqueeze(-1) if name in _VEC_GAINS else v)
         d = s.get("dist", torch.zeros_like(s["pos"]))
         ff = (b.dist_ff + 0.6 * raw[:, k + 1:k + 2]).clamp(0, 1.5)
         c.dist_ff, c.ign_frac = 1.0, (b.ign_frac + 0.15 * raw[:, k]).clamp(0.45, 1.1)
-        s = {**s, "dist": torch.cat([ff * d[:, :2] - 0.8 * raw[:, k + 2:k + 4], d[:, 2:]], -1)}
+        push = self.push * raw[:, k + 2:k + 4]
+        if b.aero > 0:
+            c.dist_ff, s = ff, {**s, "dist": d, "ah_bias": push}
+        else:
+            s = {**s, "dist": torch.cat([ff * d[:, :2] - push, d[:, 2:]], -1)}
         aT, ign = c.guidance(s)
         env._filt["a"] = torch.where(s["lit"].unsqueeze(-1), aT, torch.zeros_like(aT))
         return c.act_from_thrust(s, aT, ign)
@@ -198,7 +207,7 @@ class Agent:
         s = env.state()
         if self.cfg.estimator:
             if getattr(env, "_est", None) is None:
-                env._est = StateEstimator(env)
+                env._est = StateEstimator(env, wind=self.cfg.wind)
             s = env._est(s)
         c = self.base
         aT, ign = c.guidance(s)
@@ -227,6 +236,8 @@ class Agent:
                        v[:, :2] * (h / vdown).clamp(max=20).unsqueeze(-1) / 100.0, f["raw"]] + est, -1)
         if self.cfg.estimator:
             g = torch.cat([g, s["dist"] / 2.0], -1)
+        if self.cfg.wind:
+            g = torch.cat([g, s["wind"][:, :2] / 10.0], -1)
         t, p, V = env.true_state(), env.p, env.veh
         rt = t["pos"] - t["target"]
         rel = [p["dry_mass"] / V.dry_mass, p["thrust_max"] / V.thrust_max, p["isp"] / V.isp,

@@ -29,6 +29,7 @@ class AttitudeAllocator:
 
     def __init__(self, veh: Vehicle, wn=1.4, zeta=0.9, roll_kd=1.5):
         self.veh, self.kp, self.kd, self.roll_kd = veh, wn * wn, 2 * zeta * wn, roll_kd
+        self.trim = 0.0      # 1: cancel the predicted weathervane moment, which otherwise halves the lean at speed
 
     def __call__(self, s, z_des):
         veh = self.veh
@@ -43,6 +44,10 @@ class AttitudeAllocator:
         alpha_xy = self.kp * e_xy - self.kd * om[:, :2]
         tau_xy = alpha_xy * (m * kt).unsqueeze(-1)
         tau_z = -self.roll_kd * om[:, 2] * m * ka
+        if self.trim:
+            vn = (R.transpose(-1, -2) @ (s["vel"] - s["wind"]).unsqueeze(-1)).squeeze(-1)[:, :2]
+            f = 0.5 * s["rho"].unsqueeze(-1) * veh.cd_normal * veh.length * 2 * veh.radius * vn.norm(dim=-1, keepdim=True) * vn
+            tau_xy = tau_xy + self.trim * veh.l_cp * torch.stack([-f[:, 1], f[:, 0]], -1)
         # fins + RCS torque per unit command
         v_air = s["vel"] - s["wind"]
         va = (R.transpose(-1, -2) @ v_air.unsqueeze(-1)).squeeze(-1)[:, 2]
@@ -65,7 +70,7 @@ class AttitudeAllocator:
 
 
 # gains that multiply (n, 2) vectors: need a trailing axis when they are given per environment
-_VEC_GAINS = ("dist_ff", "a_lat_brake", "vh_max", "tau_hold", "tau_v")
+_VEC_GAINS = ("wind_lead", "aero_smooth", "dist_ff", "a_lat_brake", "vh_max", "tau_hold", "tau_v")
 
 
 def cascade_from_gains(gains, veh=None, world=None):
@@ -78,6 +83,7 @@ def cascade_from_gains(gains, veh=None, world=None):
         g["glide"], g["glide_aoa_max"] = True, g.pop("glide_aoa_deg") * math.pi / 180
     c = CascadeController(veh, world, **{k: v.unsqueeze(-1) if torch.is_tensor(v) and k in _VEC_GAINS else v for k, v in g.items()})
     kp, kd = wn * wn, 2 * zeta * wn
+    c.att.trim = 1.0 if not torch.is_tensor(c.aero) and c.aero > 0 else 0.0
     c.att.kp, c.att.kd = (kp.unsqueeze(-1), kd.unsqueeze(-1)) if torch.is_tensor(kp) else (kp, kd)
     return c
 
@@ -87,8 +93,10 @@ class CascadeController:
                  ign_frac=0.78, tilt_max=math.radians(15), kv=2.0, v_td=1.5, aim_below=0.0, lat_lead=2.5, h_tail=40.0, tail_margin=1.5,
                  lateral="pd", lat_div=4.0, tau_min=1.5, vh_max=15.0, tau_v=2.0, tilt_per_m=0.08,
                  a_lat_brake=0.8, h_null=120.0, tau_hold=30.0, glide=False,
-                 glide_aoa_max=math.radians(8), dist_ff=1.0):
-        self.dist_ff = dist_ff
+                 glide_aoa_max=math.radians(8), dist_ff=1.0, tilt_td=1.5, glide_lead=0.6, aero=0.0, aero_smooth=2.0, wind_lead=0.0, h_lead=1000.0):
+        self.wind_lead, self.h_lead = wind_lead, h_lead      # aim upwind by wind_lead seconds of wind, fading below h_lead
+        self.aero, self.aero_smooth, self._coast = aero, aero_smooth, None
+        self.dist_ff, self.tilt_td, self.glide_lead = dist_ff, tilt_td, glide_lead
         self.veh = veh or Vehicle()
         self.world = world or World()
         self.brake_frac, self.ign_frac = brake_frac, ign_frac
@@ -138,6 +146,9 @@ class CascadeController:
         tgo = torch.where(h > h_brake, (h - h_brake) / vdown + t_brake, t_brake)
         tgo = (tgo - self.lat_lead).clamp(1.5, 60.0)   # finish the divert a little early
         rh, vh = r[:, :2], v[:, :2]
+        if not torch.is_tensor(self.aero) and self.aero > 0:
+            # with the engine lit at mid speed no lean can hold against a strong wind, so arrive upwind and drift in
+            rh = rh + self.wind_lead * s["wind"][:, :2] * (h / self.h_lead).clamp(max=1.0).unsqueeze(-1)
         if self.lateral == "zem":
             ah = -6 * rh / tgo.unsqueeze(-1) ** 2 - 4 * vh / tgo.unsqueeze(-1)
         else:   # cascaded P-on-position, P-on-velocity with a time-to-go scaled time constant
@@ -154,6 +165,8 @@ class CascadeController:
         # the last few metres: stop chasing position, just null horizontal speed
         near = (h < 8.0).unsqueeze(-1)
         ah = torch.where(near, -1.5 * vh, ah)
+        if not torch.is_tensor(self.aero) and self.aero > 0:
+            return self.aero_alloc(s, ah, az, h, m), ignite
         if "dist" in s:      # cancel the estimated disturbance (wind force, mass and thrust errors) while the engine burns
             ah, az = ah - self.dist_ff * s["dist"][:, :2], az - s["dist"][:, 2]
         aT = self.shape(torch.cat([ah, az.unsqueeze(-1)], -1), h, m)
@@ -173,12 +186,64 @@ class CascadeController:
         drop = self.veh.l_bottom * (1 - R[:, 2, 2]) + 0.5 * self.veh.leg_span * sin_tilt
         return (s["pos"][:, 2] - s["target"][:, 2] - drop + self.aim_below).clamp_min(0.0)
 
+    def aero_alloc(self, s, ah, az, h, m):
+        """Pick the lean whose NET sideways acceleration (engine + cross-flow drag) matches the request ah.
+
+        Leaning toward the pad points the thrust there but also turns the side of the stage into the airflow, which
+        pushes the other way with k (V sin a)^2. At 200 m/s the air wins beyond about 6 degrees: steering reverses, and
+        the stage has to lean away and glide. A small grid search over leans, repeated once around the best one, covers
+        both regimes and the engine-off fall. Uses the estimated wind, and dist (if any) for what the model misses.
+        """
+        veh = self.veh
+        lit = s["lit"] | (s["ignite_timer"] >= 0)
+        cap = torch.deg2rad(self.tilt_td + self.tilt_per_m * h).clamp(max=self.tilt_max)
+        a_lo, a_hi = veh.throttle_min * veh.thrust_max / m, 0.97 * veh.thrust_max / m
+        azd = az - (s["dist"][:, 2] if "dist" in s else 0.0)
+        azd = torch.maximum(torch.minimum(azd, a_hi), a_lo) * lit
+        k = 0.5 * s["rho"] * veh.cd_normal * veh.length * 2 * veh.radius / m
+        va, z0 = s["vel"] - s["wind"], s["R"][:, :, 2]
+
+        def push(n, v, k):                       # cross-flow drag acceleration for body axis n
+            vn = v - (v * n).sum(-1, keepdim=True) * n
+            return -k.unsqueeze(-1) * vn.norm(dim=-1, keepdim=True) * vn
+        # holding a lean needs fins (force opposite to the drag) and, past their limit, the engine (same direction)
+        fin = 0.5 * s["rho"] * va[:, 2] ** 2 * veh.fin_area * veh.fin_cl_max / m
+
+        def trimmed(f):
+            mag = f.norm(dim=-1, keepdim=True)
+            by_fin = torch.minimum(mag * veh.l_cp / veh.l_fins, fin.view(-1, 1, 1))
+            by_eng = (mag * veh.l_cp - by_fin * veh.l_fins) / veh.l_engine * lit.view(-1, 1, 1)
+            return f * (1 + (by_eng - by_fin) / mag.clamp_min(1e-9))
+        want = ah
+        if "dist" in s:                          # sideways push the model does not explain
+            d = s["dist"] - (s["dist"] * z0).sum(-1, keepdim=True) * z0
+            want = ah - self.dist_ff * (d - push(z0, va, k))[:, :2]
+        if "ah_bias" in s:                       # extra sideways push asked for by a learned policy
+            want = want + s["ah_bias"]
+        lim = torch.tan(cap)
+
+        def search(c, r, g):
+            u = torch.linspace(-1, 1, g, device=m.device, dtype=m.dtype)
+            t = c.unsqueeze(1) + r.view(-1, 1, 1) * torch.cartesian_prod(u, u).unsqueeze(0)
+            t = t * (lim.unsqueeze(-1) / t.norm(dim=-1).clamp_min(1e-9)).clamp(max=1.0).unsqueeze(-1)
+            n = torch.cat([t, torch.ones_like(t[..., :1])], -1); n = n / n.norm(dim=-1, keepdim=True)
+            net = azd.view(-1, 1, 1) * t + trimmed(push(n, va.unsqueeze(1), k.unsqueeze(1)))[..., :2]
+            move = (t - (z0[:, :2] / z0[:, 2:].clamp_min(0.3)).unsqueeze(1)) * 10.0      # units of 0.1 rad
+            cost = ((net - want.unsqueeze(1)) ** 2).sum(-1) + self.aero_smooth * (move ** 2).sum(-1)
+            i = cost.argmin(1)
+            return t[torch.arange(t.shape[0], device=m.device), i]
+        t = search(torch.zeros_like(ah), lim, 11)
+        t = search(t, 0.2 * lim, 5)
+        aT = torch.cat([t * torch.maximum(azd, a_lo).unsqueeze(-1), torch.maximum(azd, a_lo).unsqueeze(-1)], -1)
+        self._coast = aT / aT.norm(dim=-1, keepdim=True)
+        return aT
+
     def shape(self, aT, h, m):
         """Make a thrust-acceleration request flyable."""
         veh = self.veh
         ah, az = aT[:, :2], aT[:, 2]
         # a 40 m booster turns slowly (5 deg gimbal): allow less tilt the closer it is to the pad
-        tilt_cap = torch.deg2rad(1.5 + self.tilt_per_m * h).clamp(max=self.tilt_max)
+        tilt_cap = torch.deg2rad(self.tilt_td + self.tilt_per_m * h).clamp(max=self.tilt_max)
         # the engine can only deliver [throttle_min, 1] x thrust_max: use what it will really
         # deliver for the vertical axis, so a tiny lateral demand never becomes a big tilt
         a_lo = veh.throttle_min * veh.thrust_max / m
@@ -206,7 +271,7 @@ class CascadeController:
             r = s["pos"] - s["target"]
             vdown = (-s["vel"][:, 2]).clamp_min(5.0)
             tgo = (r[:, 2].clamp_min(0) / vdown).clamp(2.0, 60.0)
-            vh_ref = -r[:, :2] / (0.6 * tgo).clamp_min(3.0).unsqueeze(-1)
+            vh_ref = -r[:, :2] / (self.glide_lead * tgo).clamp_min(3.0).unsqueeze(-1)
             a_des = torch.cat([(vh_ref - s["vel"][:, :2]) / 3.0, torch.zeros_like(tgo).unsqueeze(-1)], -1)
             veh_ = self.veh
             k = 0.5 * s["rho"] * veh_.cd_normal * veh_.length * 2 * veh_.radius * v_air.norm(dim=-1) ** 2 / m
@@ -218,6 +283,8 @@ class CascadeController:
         if coast_tilt is not None:      # learned glide: lean the nose away from where we want to go
             d = coast_dir - torch.cat([coast_tilt, torch.zeros_like(coast_tilt[:, :1])], -1)
             coast_dir = d / d.norm(dim=-1, keepdim=True)
+        if not torch.is_tensor(self.aero) and self.aero > 0:
+            coast_dir = self._coast
         lit = s["lit"] | (s["ignite_timer"] >= 0)
         # during the ignition delay, start turning toward the burn direction
         z_des = torch.where(lit.unsqueeze(-1), z_des, coast_dir)

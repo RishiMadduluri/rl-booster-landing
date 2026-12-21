@@ -29,12 +29,10 @@ def fly(a):
     from booster.mujoco_env import MujocoBoosterEnv
     from booster.controllers import CascadeController, cascade_from_gains
     from booster.evaluate import run_episodes
-    from booster.ppo import Agent, PPOConfig
+    from booster.policies import make_policy
     env = MujocoBoosterEnv(a.episodes, a.task, seed=a.seed)
-    if a.checkpoint:
-        ck = torch.load(a.checkpoint, map_location="cpu", weights_only=False)
-        agent = Agent(PPOConfig(**{**ck["cfg"], "device": "cpu"}), env); agent.load(a.checkpoint)
-        fn, label = (lambda e: agent(e)), f"RL ({ck['cfg']['mode']} PPO)"
+    if a.checkpoint:       # RL checkpoint, learned planner, or a name from booster/policies.py (tuned_est, ...)
+        fn, label = make_policy(a.checkpoint, env)
     else:
         c, label = CascadeController(env.veh, env.world), "Classical cascade"
         if a.gains:

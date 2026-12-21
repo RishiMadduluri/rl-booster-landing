@@ -505,5 +505,5 @@ class BoosterEnv:
     def true_state(self):
         return {"pos": self.pos, "vel": self.vel, "quat": self.quat, "R": quat_to_mat(self.quat),
                 "omega": self.omega, "mass": self.mass, "thrust": self.thrust, "lit": self.lit,
-                "gimbal": self.gimbal, "t": self.t, "target": self.target(), "rho": self.rho(),
+                "gimbal": self.gimbal, "fins": self.fins, "t": self.t, "target": self.target(), "rho": self.rho(),
                 "wind": self.wind(), "dry_mass": self.p["dry_mass"], "ignite_timer": self.ignite_timer}
