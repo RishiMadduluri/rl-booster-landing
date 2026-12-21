@@ -17,9 +17,9 @@ pids=()
 for s in ${SEEDS:-0 1 2}; do
   out=$B/runs/${NAME}_s$s; mkdir -p "$out"
   $PY scripts/train.py --task "$TASK" --mode guided --seed $s --device cuda \
-    --n-envs ${NENVS:-16384} --n-steps 32 --minibatches 8 --epochs 4 --gamma 0.997 --target-kl 0.01 \
-    --std-floor 0.5 ${GAINS:+--gains "$GAINS"} \
-    --total-steps "$STEPS" --eval-every 100 --log-every 20 ${INIT:+--init-from "$INIT"} --out "$out" >> "$out/train.log" 2>&1 &
+    --n-envs ${NENVS:-16384} --n-steps 32 --minibatches 8 --epochs 4 --gamma 0.999 --lam 0.98 --target-kl 0.005 \
+    --max-lr 3e-4 --critic-warmup 60 --guide-std 0.5 --std-floor 0.3 $EXTRA ${GAINS:+--gains "$GAINS"} \
+    --total-steps "$STEPS" --eval-every 50 --log-every 20 ${INIT:+--init-from "$INIT"} --out "$out" >> "$out/train.log" 2>&1 &
   pids+=($!)
 done
 # tuned base gains, if a tuner result for this task is in booster/tuned_gains.json, arrive through GAINS

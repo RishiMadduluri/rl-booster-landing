@@ -31,6 +31,17 @@ from .env import BoosterEnv, quat_to_mat, rotate, LANDED, TD_FAIL, TIPPED, TOWER
 from .params import Vehicle, World, Task, get_task
 
 
+# catch arms: distance of each arm's centre line from the catch axis. Closed leaves the grader's 1 m window on
+# each side of the hull (1.83 + 1.0 + half the 1.5 m arm width); they start open and close as the pins come down.
+ARM_CLOSED, ARM_OPEN = 3.6, 9.0
+ARM_H_CLOSED, ARM_H_OPEN = 2.0, 20.0     # m of pin height above the arm plane
+
+
+def arm_gap(pin_above):
+    u = min(max((pin_above - ARM_H_CLOSED) / (ARM_H_OPEN - ARM_H_CLOSED), 0.0), 1.0)
+    return ARM_CLOSED + (ARM_OPEN - ARM_CLOSED) * u
+
+
 def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
     L, r = veh.length, veh.radius
     below = veh.l_bottom - 2.0              # body bottom (engine section) above the feet
@@ -47,6 +58,8 @@ def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
                  f'{x1:.3f} {y1:.3f} {-veh.l_bottom + 0.6:.3f}" rgba=".15 .15 .15 1" class="leg"/>\n'
                  f'<geom name="foot{k}" type="sphere" size="0.6" pos="{x1:.3f} {y1:.3f} {-veh.l_bottom + 0.6:.3f}" '
                  f'rgba=".3 .3 .3 1" class="leg"/>\n')
+    if task.catch:      # a stage that is caught carries no legs
+        legs = ""
     fins = ""
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
@@ -56,8 +69,8 @@ def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
     if task.catch:
         tx, ty = task.tower_xy
         tower = (f'<geom name="tower" type="box" size="5 5 72" pos="{tx + 12} {ty} 72" rgba=".35 .37 .4 1"/>\n'
-                 f'<geom name="armL" type="box" size="9 0.75 1.5" pos="{tx + 3} {ty + 3.2} {task.catch_height}" rgba=".72 .74 .77 1"/>\n'
-                 f'<geom name="armR" type="box" size="9 0.75 1.5" pos="{tx + 3} {ty - 3.2} {task.catch_height}" rgba=".72 .74 .77 1"/>\n')
+                 f'<body name="armL" mocap="true" pos="{tx + 3} {ty + ARM_OPEN} {task.catch_height}"><geom name="armL" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n'
+                 f'<body name="armR" mocap="true" pos="{tx + 3} {ty - ARM_OPEN} {task.catch_height}"><geom name="armR" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n')
     m = veh.wet_mass
     kt, _, ka = veh.inertia_per_kg()
     return f"""
@@ -109,7 +122,7 @@ class MujocoBoosterEnv(BoosterEnv):
         self.bid = mujoco.mj_name2id(base, mujoco.mjtObj.mjOBJ_BODY, "booster")
         g = lambda nm: mujoco.mj_name2id(base, mujoco.mjtObj.mjOBJ_GEOM, nm)
         self.g_deck = g("deck")
-        self.g_feet = {g(f"foot{k}") for k in range(4)} | {g(f"leg{k}") for k in range(4)}
+        self.g_feet = set() if task.catch else {g(f"foot{k}") for k in range(4)} | {g(f"leg{k}") for k in range(4)}
         self.g_hard = {g("body"), g("engine")}
         self.g_tower = {g(n) for n in ("tower", "armL", "armR")} if task.catch else set()
         self.kt, _, self.ka = vehicle.inertia_per_kg()
@@ -167,6 +180,8 @@ class MujocoBoosterEnv(BoosterEnv):
             d.xfrc_applied[self.bid, 0:3] = F[i]
             d.xfrc_applied[self.bid, 3:6] = Tq[i]
             self._set_mass(i)
+            if self.task.catch:
+                self._move_arms(i)
             mujoco.mj_step(m, d)
             self.pos[i] = torch.from_numpy(d.qpos[0:3].copy())
             self.quat[i] = torch.from_numpy(d.qpos[3:7].copy())
@@ -181,6 +196,11 @@ class MujocoBoosterEnv(BoosterEnv):
         self.t = self.t + live * dt
         self.settle_t = self.settle_t + (live * self.settling.to(self.dtype)) * dt
         return None
+
+    def _move_arms(self, i):
+        T, d = self.task, self.datas[i]
+        gap = arm_gap(d.qpos[2] + T.pin_height * float(1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)) - T.catch_height)
+        d.mocap_pos[0, 1], d.mocap_pos[1, 1] = T.tower_xy[1] + gap, T.tower_xy[1] - gap
 
     # -------------------------------------------------------------- contacts and grading
     def _contacts(self, i):

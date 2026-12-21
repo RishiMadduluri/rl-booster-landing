@@ -86,6 +86,7 @@ class BoosterEnv:
         self.ctrl_dt = self.world.dt * self.world.substeps
         self.obs_dim, self.act_dim = OBS_DIM, ACT_DIM
         self.shaping_gamma = 0.99    # the trainer sets this to its own discount
+        self.shaping_scale = 1.0     # training only: weight of the shaping term
         self.abort_climb = False     # training only: end episodes that climb with the engine lit (it cannot hover)
         self._sens = None            # last sensor-noise draw, shared by observe() and state()
         self._alloc()
@@ -472,7 +473,7 @@ class BoosterEnv:
         phi = self.potential()
         shaping = self.shaping_gamma * phi - self._prev_phi   # final state keeps its potential (no bonus for ending early)
         fuel_pen = -2.0 * (self.fuel_used - fuel0) / self.veh.prop_mass
-        rew = shaping + fuel_pen + self._terminal_reward(newly)
+        rew = self.shaping_scale * shaping + fuel_pen + self._terminal_reward(newly)
         self._prev_phi = phi
         ts = self.terminal_state()
         info = {"code": self.code.clone(), "t": self.t.clone(), "fuel_used": self.fuel_used.clone(),

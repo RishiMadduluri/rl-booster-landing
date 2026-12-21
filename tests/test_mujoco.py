@@ -54,3 +54,17 @@ def test_fast_sideways_touchdown_is_not_a_landing():
         if done[0]:
             break
     assert done[0] and info["code"][0].item() in (TD_FAIL, TIPPED)
+
+
+def test_tuned_catch_agrees_with_pytorch():
+    """The catch model has no legs and its arms open for the stage, so contact must not decide a clean catch."""
+    import json, os
+    from booster.controllers import cascade_from_gains
+    from booster.env import CAUGHT
+    from booster.evaluate import run_episodes
+    g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains.json")))["catch"]["params"]
+    env = MujocoBoosterEnv(12, "catch", seed=820001)
+    assert "leg0" not in env.xml
+    c = cascade_from_gains(g, env.veh, env.world)
+    res, _ = run_episodes(env, lambda e: c(e.state()))
+    assert (res["code"] == CAUGHT).sum() >= 9        # 99% in the PyTorch twin

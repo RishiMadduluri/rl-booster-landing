@@ -50,6 +50,10 @@ class PPOConfig:
     target_kl: float = 0.0        # > 0: adapt the learning rate to this KL
     gains: str = ""               # guided: JSON of tuned cascade gains for the base (kept in the checkpoint)
     std_floor: float = 0.0        # guided: keep exploration above this fraction of its initial std
+    guide_std: float = 1.0        # guided: multiplies the initial exploration std
+    shaping: float = 1.0          # weight of the potential-based shaping reward
+    critic_warmup: int = 0        # updates that train only the critic, so a good base is not wrecked by a blind critic
+    max_lr: float = 1e-3          # ceiling for the KL-adaptive learning rate
     save_secs: float = 120.0      # checkpoint period (shared filesystem: not every update)
     eval_every: int = 0           # updates between greedy validation runs (0: off); keeps best.pt
     eval_envs: int = 1024
@@ -140,7 +144,7 @@ class Agent:
             # thrust, the stage stops above the deck and climbs away (87% of episodes at std 0.37). Ignition
             # fires on the first crossing and cannot be undone, so noise there means lighting early.
             with torch.no_grad():
-                self.net.log_std.copy_(torch.tensor(GUIDE_LOG_STD))
+                self.net.log_std.copy_(torch.tensor(GUIDE_LOG_STD) + math.log(cfg.guide_std))
 
     # ---- guided mode
     def _guided_features(self, env, obs):
@@ -228,11 +232,12 @@ def train(cfg: PPOConfig):
     env = BoosterEnv(cfg.n_envs, cfg.task, device=cfg.device, seed=cfg.seed)
     env.shaping_gamma = 1.0 if cfg.mode == "guided" else 0.99    # 1.0: no per-step bonus for loitering
     env.abort_climb = cfg.mode == "guided"
+    env.shaping_scale = cfg.shaping
     agent = Agent(cfg, env)
     if cfg.init_from:
         agent.load(cfg.init_from)
     net, rms = agent.net, agent.rms
-    std_min = torch.tensor(GUIDE_LOG_STD, device=env.device) + math.log(cfg.std_floor or 1.0)
+    std_min = torch.tensor(GUIDE_LOG_STD, device=env.device) + math.log(cfg.guide_std * (cfg.std_floor or 1.0))
     opt = torch.optim.Adam(net.parameters(), lr=cfg.lr, eps=1e-5)
     N, T, dev = cfg.n_envs, cfg.n_steps, env.device
     fdim = rms.mean.shape[0]
@@ -306,6 +311,7 @@ def train(cfg: PPOConfig):
         fadv, fret = adv.reshape(B), rets.reshape(B)
         mb = B // cfg.minibatches
         kl_sum, kl_n = 0.0, 0
+        warm = upd <= cfg.critic_warmup
         for _ in range(cfg.epochs):
             perm = torch.randperm(B, device=dev)
             for i in range(cfg.minibatches):
@@ -319,7 +325,8 @@ def train(cfg: PPOConfig):
                 pg = -torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
                 vl = 0.5 * (net.value(flat["x"][idx]) - fret[idx]).pow(2).mean()
                 ent = d.entropy().sum(-1).mean()
-                loss = pg + cfg.vf_coef * vl - cfg.ent_coef * ent
+                # warm-up: no actor term, so the actor gets no gradient (None) and Adam skips it
+                loss = cfg.vf_coef * vl if warm else pg + cfg.vf_coef * vl - cfg.ent_coef * ent
                 opt.zero_grad(); loss.backward()
                 nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
                 opt.step()
@@ -327,8 +334,8 @@ def train(cfg: PPOConfig):
                     with torch.no_grad():
                         net.log_std.copy_(torch.maximum(net.log_std, std_min))
         kl = float(kl_sum) / kl_n
-        if cfg.target_kl > 0:
-            lr = max(lr / 1.3, 2e-5) if kl > 1.5 * cfg.target_kl else (min(lr * 1.1, 1e-3) if kl < cfg.target_kl / 1.5 else lr)
+        if cfg.target_kl > 0 and not warm:
+            lr = max(lr / 1.3, 2e-5) if kl > 1.5 * cfg.target_kl else (min(lr * 1.1, cfg.max_lr) if kl < cfg.target_kl / 1.5 else lr)
         val = None
         if cfg.eval_every and (upd % cfg.eval_every == 0 or upd == n_updates):
             val = validate(cfg, agent, 900_000 + cfg.seed)
