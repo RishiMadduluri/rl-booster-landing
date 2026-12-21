@@ -102,7 +102,7 @@ if not D["catch"]:   # a patch of simulated ocean with foam around the drone shi
     on.links.new(fr.outputs[0], mx.inputs[0]); on.links.new(mx.outputs[2], ob.inputs["Base Color"])
     bpy.ops.mesh.primitive_plane_add(size=2, location=(0, 0, -4.0)); oc = bpy.context.active_object; oc.name = "ocean"
     om = oc.modifiers.new("ocean", "OCEAN"); om.geometry_mode = "GENERATE"; om.size = 1.0; om.spatial_size = 160
-    om.repeat_x = om.repeat_y = 4; om.resolution = 10; om.wave_scale = 0.55; om.choppiness = 1.1; om.wind_velocity = 11
+    om.repeat_x = om.repeat_y = 4; om.resolution = 7; om.wave_scale = 0.55; om.choppiness = 1.1; om.wind_velocity = 11
     om.use_foam = True; om.foam_layer_name = "foam"; om.foam_coverage = 0.0; om.damping = 0.4
     oc.location = (-320, -320, -4.0); oc.data.materials.append(ocm)
     om.time = 0.0; om.keyframe_insert("time", frame=1); om.time = (T1 - T0); om.keyframe_insert("time", frame=int(round((T1 - T0) * FPS)) + 1)
@@ -134,11 +134,11 @@ if not D["catch"]:
 else:
     tx, ty = D["tower_xy"]; ch = D["catch_height"]
     steel = mat("steel", (0.25, 0.27, 0.3), 0.45, 0.7)
-    ground = mat("ground", (0.32, 0.28, 0.22), 0.95); pad = mat("pad", (0.2, 0.2, 0.21), 0.85)
+    ground = mat("ground", (0.36, 0.31, 0.23), 0.95); pad = mat("pad", (0.2, 0.2, 0.21), 0.85)
     gn = ground.node_tree; nz = gn.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.02; nz.inputs["Detail"].default_value = 10
-    rp = gn.nodes.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (0.18, 0.16, 0.12, 1); rp.color_ramp.elements[1].color = (0.45, 0.4, 0.31, 1)
+    rp = gn.nodes.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (0.22, 0.19, 0.14, 1); rp.color_ramp.elements[1].color = (0.58, 0.51, 0.39, 1)
     gn.links.new(nz.outputs["Fac"], rp.inputs[0]); gn.links.new(rp.outputs[0], gn.nodes["Principled BSDF"].inputs["Base Color"])
-    add_mesh(bpy.ops.mesh.primitive_plane_add, "ground", ground, size=3000, location=(0, 0, 0.01))
+    add_mesh(bpy.ops.mesh.primitive_plane_add, "ground", ground, size=1400, location=(-450, 0, 0.01))   # coastline: the sea starts ~250 m east of the pad
     for x0, y0, sx, sy in ((-120, 60, 40, 25), (90, -140, 30, 30), (160, 80, 22, 50)):   # a few low buildings around the site
         add_mesh(bpy.ops.mesh.primitive_cube_add, "bldg", pad, size=1, location=(x0, y0, 6), scale=(sx, sy, 12))
     add_mesh(bpy.ops.mesh.primitive_cylinder_add, "pad", pad, vertices=48, radius=38, depth=0.6, location=(tx, ty, 0.3))
@@ -299,7 +299,7 @@ for k in range(n_frames):
         near = abs(pin.z - D["catch_height"]) < 15 and math.hypot(pin.x - D["tower_xy"][0], pin.y - D["tower_xy"][1]) < 4
         close = 1.0 if (near or (t >= F[-1]["t"] - 0.01 and D["success"])) else 0.0
         for piv, s_ in arms:
-            piv.rotation_euler = (0, 0, s_ * (0.55 - 0.5 * close)); piv.keyframe_insert("rotation_euler", frame=f)
+            piv.rotation_euler = (0, 0, -s_ * (0.55 - 0.5 * close)); piv.keyframe_insert("rotation_euler", frame=f)   # open outward, close on the pins
 
 # ------------------------------------------------------------------ cameras
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
@@ -360,9 +360,14 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
         cam.rotation_quaternion = cq; prev_q = cq.copy()
     elif CAM in ("tower", "arm"):
         tx, ty = D["tower_xy"]; ch = D["catch_height"]
-        cp = Vector((tx + 4, ty - 16, 6)) if CAM == "tower" else Vector((tx + 6, ty + 7, ch + 6))
-        cam.location = cp; cam.data.lens = 18 if CAM == "tower" else 14
-        cam.rotation_quaternion = look(cp, pos if CAM == "tower" else Vector((tx, ty, ch + 6)).lerp(pos, 0.5))
+        RV = V["radius"]
+        if CAM == "tower":     # from the base of the tower, looking up past the arms
+            cp = Vector((tx + RV + 4, ty - 3 * RV - 14, 4)); cam.data.lens = 20
+            tgt = Vector((tx, ty, ch)).lerp(pos, 0.6)
+        else:                  # on the arm carriage, looking across at the stage coming down between the arms
+            cp = Vector((tx + RV + 5.0, ty + RV + 3.5, ch + 3.0)); cam.data.lens = 13
+            tgt = Vector((tx - 2, ty - 2, ch + 4)).lerp(pos + Vector((0, 0, D["pin_height"])), 0.4)
+        cam.location = cp; cam.rotation_quaternion = look(cp, tgt)
     cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
     cam.data.keyframe_insert("lens", frame=f)
 

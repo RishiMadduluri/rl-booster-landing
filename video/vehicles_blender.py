@@ -97,21 +97,21 @@ def sooty_white(name="f9_paint", seed=0.0):
 def stainless(name="ss", soot=True):
     """Unpainted stainless steel with heat tint and soot toward the engine end (object Z = height above the bells)."""
     m = bpy.data.materials.new(name); m.use_nodes = True; N, L, b = _nodes(m)
-    b.inputs["Metallic"].default_value = 1.0
+    b.inputs["Metallic"].default_value = 0.7
     tc = N.new("ShaderNodeTexCoord"); sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
     mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.5, 1.5, 0.08); L.new(tc.outputs["Object"], mp.inputs[0])
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3; nz.inputs["Detail"].default_value = 8; L.new(mp.outputs[0], nz.inputs[0])
-    h = N.new("ShaderNodeMapRange"); h.inputs["From Min"].default_value = 0; h.inputs["From Max"].default_value = 14
-    h.inputs["To Min"].default_value = 0.8; h.inputs["To Max"].default_value = 0.0; L.new(sep.outputs["Z"], h.inputs["Value"])
+    h = N.new("ShaderNodeMapRange"); h.inputs["From Min"].default_value = 0; h.inputs["From Max"].default_value = 10
+    h.inputs["To Min"].default_value = 0.7; h.inputs["To Max"].default_value = 0.0; L.new(sep.outputs["Z"], h.inputs["Value"])
     a = N.new("ShaderNodeMath"); a.operation = "MULTIPLY_ADD"; a.use_clamp = True
     L.new(nz.outputs["Fac"], a.inputs[0]); a.inputs[1].default_value = 0.35; L.new(h.outputs[0], a.inputs[2])
     ramp = N.new("ShaderNodeValToRGB"); L.new(a.outputs[0], ramp.inputs[0])
     e = ramp.color_ramp.elements
-    e[0].position = 0.15; e[0].color = (0.72, 0.72, 0.73, 1)
+    e[0].position = 0.15; e[0].color = (0.86, 0.86, 0.87, 1)
     e[1].position = 0.95; e[1].color = (0.06, 0.05, 0.045, 1)
     t = e.new(0.55); t.color = (0.55, 0.47, 0.38, 1)        # straw-to-brown heat tint
     L.new(ramp.outputs[0], b.inputs["Base Color"])
-    rr = N.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.22; rr.inputs["To Max"].default_value = 0.7
+    rr = N.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.32; rr.inputs["To Max"].default_value = 0.7
     L.new(a.outputs[0], rr.inputs["Value"]); L.new(rr.outputs[0], b.inputs["Roughness"])
     return m
 

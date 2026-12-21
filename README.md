@@ -21,6 +21,13 @@ bash video/render_all.sh                                                        
 ```
 Needs Blender 4.x (`blender` on PATH; on a headless Linux box run under `xvfb-run`, which the script does) and ffmpeg. The scene (`video/blender_scene.py`) builds the stage with lattice grid fins, folding legs, a gimballed engine and an emissive plume that lights and splashes across the deck, a drone ship or a lattice tower with arms, a physical sky and sea. EEVEE renders 720p at about 10 s a frame per CPU worker; a GPU renders it in real time-ish. The MP4s are not committed (`.gitignore`); render them, or grab them from the release.
 
+## Accurate vehicle and sim vs real (branch `accurate-vehicle`)
+- **Presets with sources** (`booster/vehicles.py`): `falcon9_b5` (47.1 m with interstage, 3.66 m, ~25 t dry, one Merlin 1D at 845 kN, 40% throttle floor, Isp 282 s, ~18 m legs, titanium grid fins) and `superheavy_b2` (71 m, 9 m, 275 t dry, landing on the centre 3 Raptor 2). Every number is tagged published, fitted or estimated. `Vehicle()` stays the default the earlier runs used.
+- **Real landing burns** (`scripts/fit_telemetry.py`): five return-to-launch-site landings from webcast telemetry (shahar603/Telemetry-Data). Real burns light near 4 km at ~300 m/s and brake for 26-28 s. Pre-ignition deceleration fixes the drag; the 40-100% throttle band brackets the mass. Table: [results/telemetry_fit.md](results/telemetry_fit.md); figure: `renders/telemetry_fit.png`.
+- **Fitted braking profile** (`scripts/fit_profile.py`): flying from each real ignition state, the sim's speed-vs-altitude error drops from 50 m/s (gains tuned for the old vehicle) to 12.7 m/s, with simulated burns of 28-29 s. Gains: `tuned_gains.json["falcon9_b5_real"]`.
+- **Detailed 3D models** (`video/vehicles_blender.py`, scene `video/blender_scene_v2.py`): nine-engine octaweb with the centre engine lower, diagonal-lattice grid fins, tapered legs with pneumatic struts and level foot pads, soot pattern, interstage, raceway and nitrogen thruster pods; Super Heavy with 33 Raptors (3 + 10 + 20), welded 1.83 m rings, chines, vented interstage, four grid fins and catch hardpoints; a lattice tower with arms sized to the vehicle; a simulated ocean around the drone ship, plume shock diamonds and smoke.
+- **Project page** (`site/index.html`): the videos, sim vs real, the specs table and the RL findings on one page.
+
 ## Run it today (Windows, RTX 2070 Super)
 ```powershell
 python -m venv .venv; .venv\Scripts\activate
