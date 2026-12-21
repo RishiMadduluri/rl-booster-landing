@@ -86,9 +86,10 @@ What it says: the classical stack is strong on the short stages and falls apart 
 | Behaviour cloning from the cascade + 2 rounds of DAgger, then PPO | terminal | 29% right after cloning, then PPO drove it to 0% within 2M steps | cloning works; plain PPO fine-tuning forgets it (needs a KL or BC loss to the teacher) |
 | Residual PPO (base cascade + β·policy) | terminal, landing_burn, catch | 91.6% vs 90.0%; 39.6-40.6% vs 41.8%; 10.2% vs 9.2% | no significant change at this budget; transfers to MuJoCo unchanged |
 | PPO that sets the cascade's gains, one decision per 20-step chunk (0.2 s) | landing_burn | 43.6% vs 41.8% | small gain in miss distance (10.4 vs 16.0 m median), inside the CI |
+| Residual PPO with beta 1.0 and gamma 0.999 (after the diagnostics below) | landing_burn | 24.8% vs 41.8% (peaked near 38% in training) | the wider residual lets early noise wreck attitude (235 of 376 failures are spin rate); needs the tuned cascade as base and a GPU budget |
 | Black-box search over the same gains (cross-entropy method, training seeds only) | landing_burn | **74.4%** vs 41.8% | the clear win: the hard part is a dozen well-chosen numbers |
 
-The search result says where RL should start: from the tuned cascade, with action chunks, and with the policy adapting those gains per episode to wind and mass (`--mode gains` already does this). PLAN.md has the GPU-scale versions.
+Two no-training checks (`scripts/diagnose_rl.py`) explain part of the gap: at 20 Hz with gamma 0.99 the discounted return ranks the 74%-success tuned cascade slightly below the 42% hand-tuned one (the landing reward keeps under 0.5% of its weight by the end of a 30 s burn), and a beta 0.5 residual can only carry part of the tuned fix (52% when it is fed the exact difference, versus 72% at beta 1.0). The search result says where RL should start: from the tuned cascade, with action chunks, and with the policy adapting those gains per episode to wind and mass (`--mode gains` already does this). PLAN.md has the GPU-scale versions.
 
 ## Layout
 ```

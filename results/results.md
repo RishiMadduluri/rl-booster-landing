@@ -61,3 +61,9 @@
 |---|---|---|---|---|---|---|---|
 | catch | Cascade [torch] | 9.2% [7.0, 12.1] | 1.02 | 0.18 | 2.64 | 3321 | {'miss': 63, 'vz': 0, 'vh': 5, 'tilt': 0, 'omega': 0, 'tipped': 0} |
 | catch | PPO-residual (catch) [torch] | 10.2% [7.8, 13.2] | 1.57 | 0.14 | 2.65 | 3301 | {'miss': 71, 'vz': 18, 'vh': 19, 'tilt': 0, 'omega': 0, 'tipped': 0} |
+
+### Evaluation 2026-12-21 22:27 (500 held-out episodes each, seed 12345)
+
+| Stage | Controller | Success [95% CI] | median vz at contact (m/s) | median vh (m/s) | median miss (m) | fuel on success (kg) | failure causes |
+|---|---|---|---|---|---|---|---|
+| landing_burn | PPO-residual (landing_burn) [torch] | 24.8% [21.2, 28.8] | 1.56 | 0.60 | 13.06 | 4489 | {'miss': 271, 'vz': 50, 'vh': 189, 'tilt': 9, 'omega': 235, 'tipped': 0} |
