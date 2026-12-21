@@ -62,3 +62,6 @@ renders/  HTML replays and plots      runs/  checkpoints and logs      results/ 
 ```
 
 Numbers SpaceX doesn't publish (gimbal range, aero coefficients, RCS size, dry mass, propellant at landing) are estimates and tagged `[est]` in `params.py`.
+
+## Acknowledgement
+This work utilized the infrastructure for high-performance and high-throughput computing, research data storage and analysis, and scientific software tool integration built, operated, and updated by the Research Cyberinfrastructure Center (RCIC) at the University of California, Irvine (UCI). The RCIC provides cluster-based systems, application software, and scalable storage to directly support the UCI research community. https://rcic.uci.edu

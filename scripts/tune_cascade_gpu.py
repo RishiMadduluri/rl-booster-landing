@@ -1,5 +1,5 @@
 """Random search over the cascade's gains on TRAINING-side seeds, so RL is compared with a tuned baseline.
-  python scripts/tune_cascade.py --task landing_burn --device cuda --minutes 20
+  python scripts/tune_cascade_gpu.py --task landing_burn --device cuda --minutes 20
 Search uses seed 700000, the top 8 are re-scored on seed 700001. The held-out seed 12345 is never touched."""
 import argparse, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
