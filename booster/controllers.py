@@ -64,6 +64,24 @@ class AttitudeAllocator:
         return gim, torch.cat([att_xy, att_z.unsqueeze(-1)], -1)
 
 
+# gains that multiply (n, 2) vectors: need a trailing axis when they are given per environment
+_VEC_GAINS = ("a_lat_brake", "vh_max", "tau_hold", "tau_v")
+
+
+def cascade_from_gains(gains, veh=None, world=None):
+    """CascadeController from a dict of search gains (floats, or (n,) tensors for a batched search)."""
+    g = {k: float(v) if not torch.is_tensor(v) else v for k, v in gains.items()}
+    wn, zeta = g.pop("att_wn", 1.4), g.pop("att_zeta", 0.9)
+    if "tilt_max_deg" in g:
+        g["tilt_max"] = g.pop("tilt_max_deg") * math.pi / 180
+    if "glide_aoa_deg" in g:
+        g["glide"], g["glide_aoa_max"] = True, g.pop("glide_aoa_deg") * math.pi / 180
+    c = CascadeController(veh, world, **{k: v.unsqueeze(-1) if torch.is_tensor(v) and k in _VEC_GAINS else v for k, v in g.items()})
+    kp, kd = wn * wn, 2 * zeta * wn
+    c.att.kp, c.att.kd = (kp.unsqueeze(-1), kd.unsqueeze(-1)) if torch.is_tensor(kp) else (kp, kd)
+    return c
+
+
 class CascadeController:
     def __init__(self, veh: Vehicle | None = None, world: World | None = None, brake_frac=0.72,
                  ign_frac=0.78, tilt_max=math.radians(15), kv=2.0, v_td=1.5, aim_below=0.0, lat_lead=2.5, h_tail=40.0, tail_margin=1.5,
@@ -100,7 +118,7 @@ class CascadeController:
         # (a light Falcon-class stage cannot hover, so stopping above the deck is fatal).
         a_min = (veh.throttle_min * veh.thrust_max / m - g).clamp_min(0.0)
         a_tail = torch.minimum(a_min + self.tail_margin, a_b)
-        h_t = torch.full_like(h, self.h_tail)
+        h_t = self.h_tail + torch.zeros_like(h)
         in_tail = h < h_t
         v2 = torch.where(in_tail, self.v_td ** 2 + 2 * a_tail * h,
                          self.v_td ** 2 + 2 * a_tail * h_t + 2 * a_b * (h - h_t))
@@ -190,7 +208,7 @@ class CascadeController:
             veh_ = self.veh
             k = 0.5 * s["rho"] * veh_.cd_normal * veh_.length * 2 * veh_.radius * v_air.norm(dim=-1) ** 2 / m
             an = a_des.norm(dim=-1)
-            sin_a = torch.sqrt((an / k.clamp_min(1e-6)).clamp(0, 1)).clamp(max=math.sin(self.glide_aoa_max))
+            sin_a = torch.sqrt((an / k.clamp_min(1e-6)).clamp(0, 1)).clamp(max=self.glide_aoa_max)   # small angle: sin(a) ~ a
             ahat = a_des / an.clamp_min(1e-6).unsqueeze(-1)
             tilt_dir = coast_dir - (sin_a / torch.sqrt(1 - sin_a ** 2)).unsqueeze(-1) * ahat
             coast_dir = tilt_dir / tilt_dir.norm(dim=-1, keepdim=True)

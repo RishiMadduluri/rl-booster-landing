@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import torch
 from booster.env import BoosterEnv
 from booster.mujoco_env import MujocoBoosterEnv
-from booster.controllers import CascadeController, LCvxController
+from booster.controllers import CascadeController, LCvxController, cascade_from_gains
 from booster.evaluate import run_episodes, summarize, fmt
 from booster.ppo import Agent, PPOConfig
 
@@ -38,6 +38,9 @@ for task in a.tasks.split(","):
             fn, label = (lambda e: agent(e)), f"PPO-{ck['cfg']['mode']} s{ck['cfg']['seed']} ({ck['cfg']['task']})"
         elif name == "lcvx":
             c = LCvxController(env.veh, env.world); fn, hook, label = (lambda e: c(e.state())), c.reset, "LCvx + cascade"
+        elif name == "tuned":
+            c = cascade_from_gains(json.load(open("booster/tuned_gains.json"))[task]["params"], env.veh, env.world)
+            fn, label = (lambda e: c(e.state())), "Cascade (search-tuned)"
         else:
             c = CascadeController(env.veh, env.world); fn, label = (lambda e: c(e.state())), "Cascade"
         t0 = time.time()

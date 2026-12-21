@@ -1,34 +1,40 @@
-"""Random search over the cascade's gains on TRAINING-side seeds, so RL is compared with a tuned baseline.
-  python scripts/tune_cascade_gpu.py --task landing_burn --device cuda --minutes 20
-Search uses seed 700000, the top 8 are re-scored on seed 700001. The held-out seed 12345 is never touched."""
+"""Batched cross-entropy search over the cascade's gains on the GPU: every environment carries its own gains, so
+64 settings x 256 landings run in one batch. Same output format as tune_cascade.py (booster/tuned_gains.json).
+  python scripts/tune_cascade_gpu.py --task landing_burn --minutes 25 --out tuned/landing_burn.json
+Search seeds 700000+, finalists re-scored on 690000. The held-out seed 12345 is never touched."""
 import argparse, json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import numpy as np
+import numpy as np, torch
 from booster.env import BoosterEnv, LANDED, CAUGHT
-from booster.controllers import CascadeController
-from booster.evaluate import run_episodes
+from booster.controllers import cascade_from_gains
 p = argparse.ArgumentParser(); p.add_argument("--task", default="landing_burn"); p.add_argument("--device", default="cuda")
-p.add_argument("--minutes", type=float, default=20); p.add_argument("--n", type=int, default=1024); p.add_argument("--out", required=True)
-a = p.parse_args()
-R = dict(brake_frac=(0.55, 0.9), ign_frac=(0.6, 1.0), kv=(1, 4), lat_lead=(0, 5), h_tail=(20, 80), tail_margin=(0.5, 3),
-         lat_div=(2, 6), vh_max=(8, 30), tau_v=(0.8, 3), tilt_per_m=(0.04, 0.25), a_lat_brake=(0.4, 2.5),
-         h_null=(20, 150), tau_hold=(5, 40), glide=(0, 1), tilt_max=(0.15, 0.4), glide_aoa_max=(0.05, 0.25))
-def score(kw, seed, n):
-    env = BoosterEnv(n, a.task, device=a.device, seed=seed); c = CascadeController(env.veh, env.world, **kw)
-    code = run_episodes(env, lambda e: c(e.state()))[0]["code"]
-    return float(((code == LANDED) | (code == CAUGHT)).mean())
-rng, t0, rows = np.random.default_rng(0), time.time(), [(score({}, 700000, a.n), {})]
-print("default", rows[0][0], flush=True)
+p.add_argument("--minutes", type=float, default=25); p.add_argument("--pop", type=int, default=64); p.add_argument("--n", type=int, default=256)
+p.add_argument("--out", required=True); a = p.parse_args()
+SPACE = dict(brake_frac=(0.5, 0.92, 0.72), ign_frac=(0.55, 1.0, 0.78), kv=(0.8, 4, 2), lat_lead=(0, 6, 2.5), h_tail=(10, 80, 40),
+             tail_margin=(0.3, 3.5, 1.5), lat_div=(1.5, 6, 4), vh_max=(8, 35, 15), tau_v=(0.6, 3.5, 2), tilt_per_m=(0.04, 0.3, 0.08),
+             a_lat_brake=(0.3, 3, 0.8), h_null=(5, 150, 120), tau_hold=(3, 40, 30), tilt_max_deg=(8, 25, 15),
+             glide_aoa_deg=(0, 15, 0), att_wn=(0.8, 2.6, 1.4), att_zeta=(0.6, 1.4, 0.9))
+K = list(SPACE); lo, hi, d0 = (np.array([SPACE[k][i] for k in K], float) for i in range(3))
+@torch.no_grad()
+def score(X, n, seed):
+    env = BoosterEnv(len(X) * n, a.task, device=a.device, seed=seed); env.abort_climb = True   # a lit climb never lands: stop early
+    g = torch.tensor(X, device=a.device, dtype=torch.float32).repeat_interleave(n, 0)
+    c = cascade_from_gains({k: g[:, i] for i, k in enumerate(K)}, env.veh, env.world)
+    for t in range(1400):
+        env.step(c(env.state()), auto_reset=False)
+        if t % 20 == 0 and env.done.all(): break
+    ok = (env.code == LANDED) | (env.code == CAUGHT)
+    return ok.float().view(len(X), n).mean(1).cpu().numpy()
+rng, t0, it = np.random.default_rng(0), time.time(), 0
+mu, sd, pool = d0.copy(), (hi - lo) / 3, []
 while time.time() - t0 < 60 * a.minutes:
-    best = sorted(rows, key=lambda r: -r[0])[:8]
-    if len(rows) < 40 or rng.random() < 0.2:
-        kw = {k: rng.uniform(*v) for k, v in R.items()}
-    else:      # perturb one of the best so far
-        d = CascadeController(); src = best[rng.integers(len(best))][1]
-        kw = {k: float(np.clip(src.get(k, float(getattr(d, k))) + rng.normal() * 0.15 * (v[1] - v[0]) * (rng.random() < 0.5), *v)) for k, v in R.items()}
-    kw["glide"] = bool(kw["glide"] > 0.5)
-    rows.append((score(kw, 700000, a.n), kw))
-    if rows[-1][0] >= best[0][0]: print(len(rows), rows[-1][0], flush=True)
-final = sorted(((score(kw, 700001, 4096), kw) for _, kw in sorted(rows, key=lambda r: -r[0])[:8]), key=lambda r: -r[0])
-json.dump(dict(task=a.task, tried=len(rows), score=final[0][0], default=score({}, 700001, 4096), gains=final[0][1]), open(a.out, "w"), indent=1)
-print(open(a.out).read())
+    X = np.clip(mu + sd * rng.standard_normal((a.pop, len(K))), lo, hi) if it else lo + (hi - lo) * rng.random((a.pop, len(K)))
+    X[0] = d0 if it == 0 else mu
+    S = score(X, a.n, 700000 + it); order = np.argsort(-S); el = X[order[:12]]
+    pool += [(S[i], X[i]) for i in order[:3]]
+    w = 0.3 if it else 0.0
+    mu, sd = w * mu + (1 - w) * el.mean(0), np.maximum(w * sd + (1 - w) * el.std(0), 0.02 * (hi - lo))
+    print(f"iter {it} best {S.max():.3f} mean of elite {S[order[:12]].mean():.3f} centre/default {S[0]:.3f} ({time.time()-t0:.0f}s)", flush=True); it += 1
+C = np.stack([d0, mu] + [x for _, x in sorted(pool, key=lambda r: -r[0])[:14]]); S = score(C, 2048, 690000); b = int(S.argmax())
+r = {a.task: dict(params=dict(zip(K, map(float, C[b]))), train_score=float(S[b]), default_score=float(S[0]), settings_tried=it * a.pop)}
+json.dump(r, open(a.out, "w"), indent=1); print(json.dumps(r), flush=True)

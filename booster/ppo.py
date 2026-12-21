@@ -20,7 +20,7 @@ import torch
 import torch.nn as nn
 
 from .env import BoosterEnv, LANDED, CAUGHT
-from .controllers import CascadeController
+from .controllers import CascadeController, cascade_from_gains
 
 
 @dataclass
@@ -48,6 +48,8 @@ class PPOConfig:
     log_every: int = 5
     init_from: str = ""           # warm-start checkpoint (curriculum)
     target_kl: float = 0.0        # > 0: adapt the learning rate to this KL
+    gains: str = ""               # guided: JSON of tuned cascade gains for the base (kept in the checkpoint)
+    std_floor: float = 0.0        # guided: keep exploration above this fraction of its initial std
     save_secs: float = 120.0      # checkpoint period (shared filesystem: not every update)
     eval_every: int = 0           # updates between greedy validation runs (0: off); keeps best.pt
     eval_envs: int = 1024
@@ -101,6 +103,7 @@ class ActorCritic(nn.Module):
         return self.v(x).squeeze(-1)
 
 
+GUIDE_LOG_STD = (-2.3, -1.5, -1.5, -2.5)
 TAUS = (0.3, 1.0, 3.0)                 # s, filter time constants for the guided features
 N_GUIDE = 12 + 5 + 2 + 4 + 6 * len(TAUS)
 N_PRIV = 2 + 8 + 2 + 3 + 3 + 1
@@ -126,7 +129,10 @@ class Agent:
         extra, priv, self.act_dim = (env.act_dim if self.base else 0), 0, env.act_dim   # residual also sees the base action
         if self.guided:
             extra, priv, self.act_dim = N_GUIDE, N_PRIV, 4
-            self.wide = CascadeController(env.veh, env.world, tilt_per_m=0.15, tilt_max=math.radians(20))
+            g = json.loads(cfg.gains) if cfg.gains else {}
+            self.base = cascade_from_gains(g, env.veh, env.world)
+            self.wide = CascadeController(env.veh, env.world, tilt_per_m=max(0.15, self.base.tilt_per_m),
+                                          tilt_max=max(math.radians(20), self.base.tilt_max))
         self.net = ActorCritic(env.obs_dim, self.act_dim, cfg.hidden, cfg.init_log_std, extra, priv).to(self.device)
         self.rms = RunningMeanStd(env.obs_dim + extra + priv, self.device)
         if self.guided:
@@ -134,7 +140,7 @@ class Agent:
             # thrust, the stage stops above the deck and climbs away (87% of episodes at std 0.37). Ignition
             # fires on the first crossing and cannot be undone, so noise there means lighting early.
             with torch.no_grad():
-                self.net.log_std.copy_(torch.tensor([-2.3, -1.5, -1.5, -2.5]))
+                self.net.log_std.copy_(torch.tensor(GUIDE_LOG_STD))
 
     # ---- guided mode
     def _guided_features(self, env, obs):
@@ -226,6 +232,7 @@ def train(cfg: PPOConfig):
     if cfg.init_from:
         agent.load(cfg.init_from)
     net, rms = agent.net, agent.rms
+    std_min = torch.tensor(GUIDE_LOG_STD, device=env.device) + math.log(cfg.std_floor or 1.0)
     opt = torch.optim.Adam(net.parameters(), lr=cfg.lr, eps=1e-5)
     N, T, dev = cfg.n_envs, cfg.n_steps, env.device
     fdim = rms.mean.shape[0]
@@ -316,6 +323,9 @@ def train(cfg: PPOConfig):
                 opt.zero_grad(); loss.backward()
                 nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
                 opt.step()
+                if cfg.mode == "guided" and cfg.std_floor > 0:
+                    with torch.no_grad():
+                        net.log_std.copy_(torch.maximum(net.log_std, std_min))
         kl = float(kl_sum) / kl_n
         if cfg.target_kl > 0:
             lr = max(lr / 1.3, 2e-5) if kl > 1.5 * cfg.target_kl else (min(lr * 1.1, 1e-3) if kl < cfg.target_kl / 1.5 else lr)
