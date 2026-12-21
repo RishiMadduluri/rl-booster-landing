@@ -1,0 +1,64 @@
+# Booster landing: a 3-D sim where RL learns to land a rocket stage
+
+A Falcon 9-class first stage on its landing burn, in 6 degrees of freedom: one Merlin (845 kN, 40% throttle floor, so it **cannot hover** and every landing is a hoverslam), a rate-limited 2-axis gimbal, throttle lag and ignition delay, burning propellant, drag with a centre of pressure, four grid fins, cold-gas RCS, wind with gusts, sensor noise and domain randomisation. Two physics backends share one force model:
+
+- **MuJoCo** (`booster/mujoco_env.py`): real legs on a drone-ship deck, a tower and chopstick arms, and a stand-up check after touchdown (does the stage stay upright once the engine cuts?).
+- **PyTorch twin** (`booster/env.py`): the same forces integrated directly, thousands of envs per GPU, for fast RL. Agrees with MuJoCo within 0.5 m over 2 s of powered flight (tested).
+
+Baselines are the classical stack: a cascaded controller (hoverslam ignition, braking profile, lateral divert, attitude allocation to gimbal, fins and RCS) and **lossless-convexification guidance** (cvxpy + CLARABEL, the CVXGEN-style convex method SpaceX says it flies), against **PPO** and **residual PPO**. How SpaceX does it, with sources: [RESEARCH.md](RESEARCH.md). Milestones and paste-ready Claude Code prompts: [PLAN.md](PLAN.md). Repo rules for Claude Code: [CLAUDE.md](CLAUDE.md).
+
+## Run it today (Windows, RTX 2070 Super)
+```powershell
+python -m venv .venv; .venv\Scripts\activate
+pip install torch --index-url https://download.pytorch.org/whl/cu124    # CUDA build; match your driver at pytorch.org
+pip install -r requirements.txt mujoco
+python -m pytest -q tests                                                 # 15 tests, ~10 s
+python scripts/bench.py --device cuda                                     # how many envs your GPU handles
+python scripts/mujoco_view.py --task terminal                             # watch the cascade land, live MuJoCo window
+python scripts/evaluate.py --tasks drop,terminal,landing_burn --controllers cascade --episodes 500
+python scripts/train.py --task terminal --mode residual --device cuda --n-envs 4096 --n-steps 32 --total-steps 5e7
+python scripts/render.py --task terminal --checkpoint runs/terminal_residual_s0/last.pt   # 3-D HTML replay + plots
+```
+Linux/Mac: same commands with `source .venv/bin/activate`. HPC3: `bash hpc3/setup.sh`, then `sbatch hpc3/train.slurm` or `bash hpc3/curriculum.sh residual`. Rented GPU: [cloud/runpod.md](cloud/runpod.md) (the whole planned sweep is estimated at $5-18).
+
+## Curriculum stages (`booster/params.py`)
+| Stage | Start | What makes it hard |
+|---|---|---|
+| `drop` | 250-400 m, 55-70 m/s down, engine lit | braking without stopping above the deck |
+| `terminal` | 0.9-1.5 km, 80-120 m/s down, ±60 m off the pad | divert while braking; a 41 m stage turns slowly |
+| `landing_burn` | 2.5-3.5 km, 200-280 m/s, engine **off**, wind + gusts | choose the ignition moment (one ignition only) |
+| `landing_burn_dr` | same + sensor noise and ±mass/thrust/Isp/aero/lag/misalignment | robustness |
+| `catch` | like `terminal`, target a 1 m window 50 m up beside a tower | Kumar & Dubey 2026 grader: |vz| ≤ 2, |vh| ≤ 1 m/s, ≤ 1 m, ≤ 5°, ≤ 5°/s |
+
+Landing counts when the lowest foot touches within 10 m of the pad centre (Blackmore's drone-ship figure) at ≤ 2 m/s down, ≤ 1 m/s sideways, ≤ 5° tilt, ≤ 5°/s; in MuJoCo the stage must also still stand 2.5 s later.
+
+## Results so far (held-out seed 12345; built and run in a 4-core CPU container, Dec 21, 2026)
+| Stage | Controller | Backend | Success [95% CI] | Episodes |
+|---|---|---|---|---|
+| drop | Cascade | PyTorch | 98.6% [97.1, 99.3] | 500 |
+| drop | Cascade | MuJoCo | 100% [96.3, 100] | 100 |
+| drop | PPO from scratch (6M steps) | PyTorch | 0% [0, 0.8] | 500 |
+| terminal | Cascade | PyTorch | 90.0% [87.1, 92.3] | 500 |
+| terminal | Cascade | MuJoCo | 95.0% [88.8, 97.8] | 100 |
+| terminal | LCvx guidance + cascade attitude | PyTorch | 83.0% [74.5, 89.1] | 100 |
+| terminal | Residual PPO on cascade (6M steps) | PyTorch | 91.6% [88.8, 93.7] | 500 |
+| terminal | same policy, unseen backend | MuJoCo | 96.0% [90.2, 98.4] | 100 |
+| landing_burn | Cascade | PyTorch | 41.8% [37.6, 46.2] | 500 |
+| landing_burn | Cascade | MuJoCo | 47.0% [37.5, 56.7]; 13% tip over after contact | 100 |
+| landing_burn | Residual PPO on cascade (6M steps) | PyTorch | 39.6% [35.4, 44.0] | 500 |
+| landing_burn_dr | Cascade | PyTorch | 30.4% [26.5, 34.6] | 500 |
+| catch | Cascade | PyTorch | 9.2% [7.0, 12.1] | 500 |
+
+What it says: the classical stack is strong on the short stages and falls apart where the problem gets real (ignition timing, a big divert, randomisation, a 1 m catch window), which is exactly where learning has room. A few million CPU steps of residual PPO gives no significant gain yet, and flat PPO from scratch gets nothing, matching Kumar & Dubey's 0%. The real RL runs are 1e8+ steps per stage on a GPU (PLAN.md M3-M7). The MuJoCo backend already shows the grader gap: on the full burn, 13 of 100 episodes ended with the stage tipping over after its legs touched, which a single-instant touchdown check cannot see. Full tables with failure breakdowns: [results/results.md](results/results.md).
+
+## Layout
+```
+booster/  params.py  env.py  mujoco_env.py  controllers.py  ppo.py  evaluate.py  viewer_template.html
+scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py
+tests/    test_physics.py  test_mujoco.py
+hpc3/     setup.sh  train.slurm  curriculum.sh  apptainer.slurm
+cloud/    runpod.md
+renders/  HTML replays and plots      runs/  checkpoints and logs      results/  tables
+```
+
+Numbers SpaceX doesn't publish (gimbal range, aero coefficients, RCS size, dry mass, propellant at landing) are estimates and tagged `[est]` in `params.py`.

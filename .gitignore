@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/**/state.pt
+runs/**/state.pt.tmp
+*.mp4
+.venv/

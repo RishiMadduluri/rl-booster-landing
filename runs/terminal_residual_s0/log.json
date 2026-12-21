@@ -1,0 +1,695 @@
+{
+ "cfg": {
+  "task": "terminal",
+  "mode": "residual",
+  "beta": 0.3,
+  "n_envs": 256,
+  "n_steps": 64,
+  "total_steps": 6000000,
+  "epochs": 5,
+  "minibatches": 8,
+  "lr": 0.0001,
+  "gamma": 0.99,
+  "lam": 0.95,
+  "clip": 0.2,
+  "ent_coef": 0.0,
+  "vf_coef": 0.5,
+  "max_grad_norm": 0.5,
+  "hidden": 256,
+  "init_log_std": -1.6,
+  "seed": 0,
+  "device": "cpu",
+  "out": "runs/terminal_residual_s0",
+  "log_every": 5,
+  "init_from": "",
+  "resume": true
+ },
+ "log": [
+  {
+   "update": 5,
+   "steps": 81920,
+   "episodes": 0,
+   "success_recent": 0.0,
+   "return_recent": 0.0,
+   "std": 0.20141683518886566,
+   "sps": 9633.75184527987
+  },
+  {
+   "update": 10,
+   "steps": 163840,
+   "episodes": 254,
+   "success_recent": 0.8700787401574803,
+   "return_recent": 94.9249914274441,
+   "std": 0.20086981356143951,
+   "sps": 8907.788191664655
+  },
+  {
+   "update": 15,
+   "steps": 245760,
+   "episodes": 487,
+   "success_recent": 0.8850102669404517,
+   "return_recent": 96.02298370768646,
+   "std": 0.1998545378446579,
+   "sps": 8730.857544700353
+  },
+  {
+   "update": 20,
+   "steps": 327680,
+   "episodes": 666,
+   "success_recent": 0.8828828828828829,
+   "return_recent": 95.90236305689311,
+   "std": 0.19937579333782196,
+   "sps": 9016.825428055954
+  },
+  {
+   "update": 25,
+   "steps": 409600,
+   "episodes": 835,
+   "success_recent": 0.8850299401197604,
+   "return_recent": 96.23672532064472,
+   "std": 0.19914987683296204,
+   "sps": 9155.131876842011
+  },
+  {
+   "update": 30,
+   "steps": 491520,
+   "episodes": 1037,
+   "success_recent": 0.897,
+   "return_recent": 97.28786447143554,
+   "std": 0.19884729385375977,
+   "sps": 9181.95822008843
+  },
+  {
+   "update": 35,
+   "steps": 573440,
+   "episodes": 1245,
+   "success_recent": 0.896,
+   "return_recent": 97.19516119670868,
+   "std": 0.1982334405183792,
+   "sps": 9273.057702792737
+  },
+  {
+   "update": 40,
+   "steps": 655360,
+   "episodes": 1427,
+   "success_recent": 0.895,
+   "return_recent": 97.24794734764099,
+   "std": 0.19792388379573822,
+   "sps": 9438.810115746797
+  },
+  {
+   "update": 45,
+   "steps": 737280,
+   "episodes": 1623,
+   "success_recent": 0.902,
+   "return_recent": 97.84365171432495,
+   "std": 0.19741904735565186,
+   "sps": 9510.449785053248
+  },
+  {
+   "update": 50,
+   "steps": 819200,
+   "episodes": 1813,
+   "success_recent": 0.905,
+   "return_recent": 98.02066111373901,
+   "std": 0.19717466831207275,
+   "sps": 9540.04755683283
+  },
+  {
+   "update": 55,
+   "steps": 901120,
+   "episodes": 2005,
+   "success_recent": 0.904,
+   "return_recent": 97.835540350914,
+   "std": 0.19703559577465057,
+   "sps": 9593.394937598317
+  },
+  {
+   "update": 60,
+   "steps": 983040,
+   "episodes": 2201,
+   "success_recent": 0.911,
+   "return_recent": 98.33628348255158,
+   "std": 0.19689114391803741,
+   "sps": 9612.818575195563
+  },
+  {
+   "update": 65,
+   "steps": 1064960,
+   "episodes": 2393,
+   "success_recent": 0.921,
+   "return_recent": 99.11165271663666,
+   "std": 0.19668005406856537,
+   "sps": 9653.727043565725
+  },
+  {
+   "update": 70,
+   "steps": 1146880,
+   "episodes": 2587,
+   "success_recent": 0.917,
+   "return_recent": 98.56836451244354,
+   "std": 0.19646777212619781,
+   "sps": 9606.312528728518
+  },
+  {
+   "update": 75,
+   "steps": 1228800,
+   "episodes": 2771,
+   "success_recent": 0.916,
+   "return_recent": 98.35562079620361,
+   "std": 0.19620200991630554,
+   "sps": 9664.502755146821
+  },
+  {
+   "update": 80,
+   "steps": 1310720,
+   "episodes": 2949,
+   "success_recent": 0.918,
+   "return_recent": 98.51559746551514,
+   "std": 0.19570057094097137,
+   "sps": 9612.045004617177
+  },
+  {
+   "update": 85,
+   "steps": 1392640,
+   "episodes": 3144,
+   "success_recent": 0.912,
+   "return_recent": 98.04581871891021,
+   "std": 0.19571363925933838,
+   "sps": 9634.691205531657
+  },
+  {
+   "update": 90,
+   "steps": 1474560,
+   "episodes": 3348,
+   "success_recent": 0.908,
+   "return_recent": 97.5655812368393,
+   "std": 0.19549457728862762,
+   "sps": 9632.77720604403
+  },
+  {
+   "update": 95,
+   "steps": 1556480,
+   "episodes": 3538,
+   "success_recent": 0.908,
+   "return_recent": 97.56458952426911,
+   "std": 0.1950167715549469,
+   "sps": 9624.274039730097
+  },
+  {
+   "update": 100,
+   "steps": 1638400,
+   "episodes": 3717,
+   "success_recent": 0.906,
+   "return_recent": 97.37441265583038,
+   "std": 0.19485187530517578,
+   "sps": 9548.923647955111
+  },
+  {
+   "update": 105,
+   "steps": 1720320,
+   "episodes": 3916,
+   "success_recent": 0.909,
+   "return_recent": 97.49470267486572,
+   "std": 0.19448807835578918,
+   "sps": 9368.794268857317
+  },
+  {
+   "update": 110,
+   "steps": 1802240,
+   "episodes": 4118,
+   "success_recent": 0.909,
+   "return_recent": 97.31308483886718,
+   "std": 0.19434905052185059,
+   "sps": 9198.794399396142
+  },
+  {
+   "update": 115,
+   "steps": 1884160,
+   "episodes": 4299,
+   "success_recent": 0.904,
+   "return_recent": 96.77079845523835,
+   "std": 0.19431868195533752,
+   "sps": 9024.09801323928
+  },
+  {
+   "update": 120,
+   "steps": 1966080,
+   "episodes": 4491,
+   "success_recent": 0.896,
+   "return_recent": 96.15798715591431,
+   "std": 0.1940687894821167,
+   "sps": 8987.431214667215
+  },
+  {
+   "update": 125,
+   "steps": 2048000,
+   "episodes": 4691,
+   "success_recent": 0.897,
+   "return_recent": 96.17503627204896,
+   "std": 0.1937868893146515,
+   "sps": 8920.328233567774
+  },
+  {
+   "update": 130,
+   "steps": 2129920,
+   "episodes": 4874,
+   "success_recent": 0.898,
+   "return_recent": 96.22939336204529,
+   "std": 0.19361160695552826,
+   "sps": 8805.843623931267
+  },
+  {
+   "update": 135,
+   "steps": 2211840,
+   "episodes": 5074,
+   "success_recent": 0.906,
+   "return_recent": 96.81473941802979,
+   "std": 0.19326891005039215,
+   "sps": 8716.188460796464
+  },
+  {
+   "update": 140,
+   "steps": 2293760,
+   "episodes": 5266,
+   "success_recent": 0.905,
+   "return_recent": 96.72746754360199,
+   "std": 0.19314059615135193,
+   "sps": 8637.72451499963
+  },
+  {
+   "update": 145,
+   "steps": 2375680,
+   "episodes": 5449,
+   "success_recent": 0.912,
+   "return_recent": 97.28510597896576,
+   "std": 0.19295206665992737,
+   "sps": 8525.510528054672
+  },
+  {
+   "update": 150,
+   "steps": 2457600,
+   "episodes": 5642,
+   "success_recent": 0.911,
+   "return_recent": 97.07215325832367,
+   "std": 0.1927223950624466,
+   "sps": 8425.873007340348
+  },
+  {
+   "update": 155,
+   "steps": 2539520,
+   "episodes": 5843,
+   "success_recent": 0.91,
+   "return_recent": 96.92460832118988,
+   "std": 0.19291727244853973,
+   "sps": 8322.822972024576
+  },
+  {
+   "update": 160,
+   "steps": 2621440,
+   "episodes": 6028,
+   "success_recent": 0.906,
+   "return_recent": 96.69045110416413,
+   "std": 0.19276413321495056,
+   "sps": 8241.582882281906
+  },
+  {
+   "update": 165,
+   "steps": 2703360,
+   "episodes": 6215,
+   "success_recent": 0.902,
+   "return_recent": 96.4286514635086,
+   "std": 0.19221416115760803,
+   "sps": 8158.601441874334
+  },
+  {
+   "update": 170,
+   "steps": 2785280,
+   "episodes": 6407,
+   "success_recent": 0.899,
+   "return_recent": 96.05208784866333,
+   "std": 0.19189201295375824,
+   "sps": 8114.996796665646
+  },
+  {
+   "update": 175,
+   "steps": 2867200,
+   "episodes": 6600,
+   "success_recent": 0.902,
+   "return_recent": 96.31614133262634,
+   "std": 0.19136182963848114,
+   "sps": 8105.291619151931
+  },
+  {
+   "update": 180,
+   "steps": 2949120,
+   "episodes": 6792,
+   "success_recent": 0.9,
+   "return_recent": 96.20364862442017,
+   "std": 0.19115695357322693,
+   "sps": 8082.953785305597
+  },
+  {
+   "update": 185,
+   "steps": 3031040,
+   "episodes": 6980,
+   "success_recent": 0.896,
+   "return_recent": 95.80107587718963,
+   "std": 0.19104352593421936,
+   "sps": 8093.825726166302
+  },
+  {
+   "update": 190,
+   "steps": 3112960,
+   "episodes": 7174,
+   "success_recent": 0.897,
+   "return_recent": 95.88722124576569,
+   "std": 0.1909172683954239,
+   "sps": 8102.669500384377
+  },
+  {
+   "update": 195,
+   "steps": 3194880,
+   "episodes": 7362,
+   "success_recent": 0.901,
+   "return_recent": 96.23926523685455,
+   "std": 0.19098637998104095,
+   "sps": 8065.451335940291
+  },
+  {
+   "update": 200,
+   "steps": 3276800,
+   "episodes": 7545,
+   "success_recent": 0.894,
+   "return_recent": 95.76784659004211,
+   "std": 0.19085730612277985,
+   "sps": 8079.544788866678
+  },
+  {
+   "update": 205,
+   "steps": 3358720,
+   "episodes": 7743,
+   "success_recent": 0.889,
+   "return_recent": 95.45288748455047,
+   "std": 0.19072644412517548,
+   "sps": 8038.999253201549
+  },
+  {
+   "update": 210,
+   "steps": 3440640,
+   "episodes": 7927,
+   "success_recent": 0.887,
+   "return_recent": 95.36434875679016,
+   "std": 0.19068202376365662,
+   "sps": 8007.520704909115
+  },
+  {
+   "update": 215,
+   "steps": 3522560,
+   "episodes": 8127,
+   "success_recent": 0.898,
+   "return_recent": 96.31621835613251,
+   "std": 0.19057372212409973,
+   "sps": 8001.972703871102
+  },
+  {
+   "update": 220,
+   "steps": 3604480,
+   "episodes": 8313,
+   "success_recent": 0.9,
+   "return_recent": 96.6131952381134,
+   "std": 0.19033358991146088,
+   "sps": 7973.251109367356
+  },
+  {
+   "update": 225,
+   "steps": 3686400,
+   "episodes": 8493,
+   "success_recent": 0.905,
+   "return_recent": 97.09549829769135,
+   "std": 0.19032859802246094,
+   "sps": 7956.560145024938
+  },
+  {
+   "update": 230,
+   "steps": 3768320,
+   "episodes": 8682,
+   "success_recent": 0.908,
+   "return_recent": 97.3147534980774,
+   "std": 0.19020967185497284,
+   "sps": 7947.994261403473
+  },
+  {
+   "update": 235,
+   "steps": 3850240,
+   "episodes": 8883,
+   "success_recent": 0.912,
+   "return_recent": 97.59362500476837,
+   "std": 0.1901492327451706,
+   "sps": 7931.619824804954
+  },
+  {
+   "update": 240,
+   "steps": 3932160,
+   "episodes": 9079,
+   "success_recent": 0.91,
+   "return_recent": 97.38805503368377,
+   "std": 0.19008834660053253,
+   "sps": 7916.289470709471
+  },
+  {
+   "update": 245,
+   "steps": 4014080,
+   "episodes": 9247,
+   "success_recent": 0.899,
+   "return_recent": 96.43713350582122,
+   "std": 0.19003918766975403,
+   "sps": 7924.122270190361
+  },
+  {
+   "update": 250,
+   "steps": 4096000,
+   "episodes": 9452,
+   "success_recent": 0.906,
+   "return_recent": 96.88120127105712,
+   "std": 0.18988291919231415,
+   "sps": 7918.919229842826
+  },
+  {
+   "update": 255,
+   "steps": 4177920,
+   "episodes": 9641,
+   "success_recent": 0.909,
+   "return_recent": 97.0336758813858,
+   "std": 0.18974487483501434,
+   "sps": 7913.96021943874
+  },
+  {
+   "update": 260,
+   "steps": 4259840,
+   "episodes": 9830,
+   "success_recent": 0.906,
+   "return_recent": 96.73013577461242,
+   "std": 0.1896340698003769,
+   "sps": 7898.48935451476
+  },
+  {
+   "update": 265,
+   "steps": 4341760,
+   "episodes": 10013,
+   "success_recent": 0.908,
+   "return_recent": 96.96780960178376,
+   "std": 0.1895580142736435,
+   "sps": 7889.886674346727
+  },
+  {
+   "update": 270,
+   "steps": 4423680,
+   "episodes": 10216,
+   "success_recent": 0.909,
+   "return_recent": 97.13086945724487,
+   "std": 0.1895538717508316,
+   "sps": 7846.146351408256
+  },
+  {
+   "update": 275,
+   "steps": 4505600,
+   "episodes": 10407,
+   "success_recent": 0.905,
+   "return_recent": 96.85006802940369,
+   "std": 0.18949083983898163,
+   "sps": 7828.368059837482
+  },
+  {
+   "update": 280,
+   "steps": 4587520,
+   "episodes": 10583,
+   "success_recent": 0.904,
+   "return_recent": 96.92395529556275,
+   "std": 0.18946091830730438,
+   "sps": 7848.018277632747
+  },
+  {
+   "update": 285,
+   "steps": 4669440,
+   "episodes": 10786,
+   "success_recent": 0.911,
+   "return_recent": 97.82459351062775,
+   "std": 0.18940488994121552,
+   "sps": 7878.584102919824
+  },
+  {
+   "update": 290,
+   "steps": 4751360,
+   "episodes": 10989,
+   "success_recent": 0.908,
+   "return_recent": 97.68596246528625,
+   "std": 0.18938760459423065,
+   "sps": 7903.112044048445
+  },
+  {
+   "update": 295,
+   "steps": 4833280,
+   "episodes": 11172,
+   "success_recent": 0.905,
+   "return_recent": 97.3391633682251,
+   "std": 0.18932509422302246,
+   "sps": 7931.798982525131
+  },
+  {
+   "update": 300,
+   "steps": 4915200,
+   "episodes": 11362,
+   "success_recent": 0.903,
+   "return_recent": 97.22744368648529,
+   "std": 0.18925151228904724,
+   "sps": 7953.284761188174
+  },
+  {
+   "update": 305,
+   "steps": 4997120,
+   "episodes": 11551,
+   "success_recent": 0.907,
+   "return_recent": 97.6066835193634,
+   "std": 0.18919934332370758,
+   "sps": 7992.477384872115
+  },
+  {
+   "update": 310,
+   "steps": 5079040,
+   "episodes": 11751,
+   "success_recent": 0.903,
+   "return_recent": 97.28079784870148,
+   "std": 0.18922173976898193,
+   "sps": 8028.443008809444
+  },
+  {
+   "update": 315,
+   "steps": 5160960,
+   "episodes": 11936,
+   "success_recent": 0.911,
+   "return_recent": 98.03625715351104,
+   "std": 0.18918254971504211,
+   "sps": 8057.572089426206
+  },
+  {
+   "update": 320,
+   "steps": 5242880,
+   "episodes": 12120,
+   "success_recent": 0.915,
+   "return_recent": 98.51302531147003,
+   "std": 0.18916358053684235,
+   "sps": 8080.5329170263285
+  },
+  {
+   "update": 325,
+   "steps": 5324800,
+   "episodes": 12317,
+   "success_recent": 0.903,
+   "return_recent": 97.69339890861511,
+   "std": 0.18916569650173187,
+   "sps": 8102.394734436244
+  },
+  {
+   "update": 330,
+   "steps": 5406720,
+   "episodes": 12514,
+   "success_recent": 0.907,
+   "return_recent": 98.07162666797637,
+   "std": 0.18917319178581238,
+   "sps": 8127.600440323784
+  },
+  {
+   "update": 335,
+   "steps": 5488640,
+   "episodes": 12700,
+   "success_recent": 0.9,
+   "return_recent": 97.42178905773163,
+   "std": 0.18918977677822113,
+   "sps": 8149.468075826244
+  },
+  {
+   "update": 340,
+   "steps": 5570560,
+   "episodes": 12890,
+   "success_recent": 0.901,
+   "return_recent": 97.49238339900971,
+   "std": 0.1892125904560089,
+   "sps": 8175.278740598574
+  },
+  {
+   "update": 345,
+   "steps": 5652480,
+   "episodes": 13081,
+   "success_recent": 0.89,
+   "return_recent": 96.61873261070251,
+   "std": 0.18922437727451324,
+   "sps": 8202.114658398683
+  },
+  {
+   "update": 350,
+   "steps": 5734400,
+   "episodes": 13276,
+   "success_recent": 0.899,
+   "return_recent": 97.30845766925812,
+   "std": 0.18920359015464783,
+   "sps": 8220.162124663615
+  },
+  {
+   "update": 355,
+   "steps": 5816320,
+   "episodes": 13463,
+   "success_recent": 0.892,
+   "return_recent": 96.69621863269806,
+   "std": 0.18918491899967194,
+   "sps": 8250.147067671427
+  },
+  {
+   "update": 360,
+   "steps": 5898240,
+   "episodes": 13655,
+   "success_recent": 0.893,
+   "return_recent": 96.84670020866395,
+   "std": 0.18918819725513458,
+   "sps": 8269.24883259898
+  },
+  {
+   "update": 365,
+   "steps": 5980160,
+   "episodes": 13844,
+   "success_recent": 0.898,
+   "return_recent": 97.17668688869476,
+   "std": 0.18918712437152863,
+   "sps": 8283.277626398663
+  },
+  {
+   "update": 366,
+   "steps": 5996544,
+   "episodes": 13873,
+   "success_recent": 0.902,
+   "return_recent": 97.50639592266083,
+   "std": 0.18918713927268982,
+   "sps": 8286.31472934308
+  }
+ ]
+}

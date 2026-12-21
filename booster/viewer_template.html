@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booster landing replay</title>
+<meta name="claude:search" content="A 3D replay of simulated rocket booster landings on a drone-ship deck and a tower catch. Pick an episode, play, scrub the timeline and orbit the camera while a heads-up panel shows altitude, speed, tilt, throttle and propellant. Similar to a flight-sim replay viewer.">
+<style>
+  html,body{margin:0;height:100%;background:#0b0f17;color:#e6e9ef;font:13px/1.35 -apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+  #c{position:fixed;inset:0}
+  .panel{position:fixed;background:rgba(14,19,30,.82);border:1px solid #263247;border-radius:10px;padding:10px 12px;backdrop-filter:blur(6px)}
+  #hud{top:12px;left:12px;min-width:210px}
+  #hud b{display:inline-block;width:92px;color:#8fa3bf;font-weight:500}
+  #ctl{bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;width:min(860px,92vw)}
+  #ctl input[type=range]{flex:1}
+  button,select{background:#1b2638;color:#e6e9ef;border:1px solid #33435f;border-radius:6px;padding:5px 9px;cursor:pointer}
+  #title{top:12px;right:12px;max-width:340px}
+  .ok{color:#5fd38d}.bad{color:#ff6b6b}
+  h1{font-size:14px;margin:0 0 4px}
+  small{color:#8fa3bf}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" class="panel"></div>
+<div id="title" class="panel"><h1 id="ttl">Booster landing replay</h1><small id="sub"></small></div>
+<div id="ctl" class="panel">
+  <button id="play">Pause</button>
+  <select id="ep"></select>
+  <select id="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+  <select id="cam"><option value="chase" selected>Chase cam</option><option value="pad">Pad cam</option><option value="orbit">Free orbit</option></select>
+  <input id="slider" type="range" min="0" max="1000" value="0">
+</div>
+<script id="data" type="application/json">__DATA__</script>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const D = JSON.parse(document.getElementById('data').textContent);
+document.getElementById('ttl').textContent = D.title || 'Booster landing replay';
+document.getElementById('sub').textContent = D.subtitle || '';
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f17);
+scene.fog = new THREE.Fog(0x0b0f17, 600, 6000);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 20000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x202530, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(300, 800, 200); scene.add(sun);
+// sim ENU (x east, y north, z up) -> three (x, z, -y)
+const P = p => new THREE.Vector3(p[0], p[2], -p[1]);
+const Q = q => new THREE.Quaternion(q[1], q[3], -q[2], q[0]);
+// ground, pad or droneship deck
+const ground = new THREE.Mesh(new THREE.CircleGeometry(8000, 64), new THREE.MeshStandardMaterial({color: 0x0f2a3a, roughness: 1}));
+ground.rotation.x = -Math.PI/2; scene.add(ground);
+const grid = new THREE.GridHelper(4000, 80, 0x1d3a50, 0x15283a); grid.position.y = 0.05; scene.add(grid);
+const deck = new THREE.Mesh(new THREE.BoxGeometry(91, 1.0, 52), new THREE.MeshStandardMaterial({color: 0x2b313b, roughness: .9}));
+deck.position.y = -0.5; scene.add(deck);
+const ring = new THREE.Mesh(new THREE.RingGeometry(D.pad_radius - 0.6, D.pad_radius, 64), new THREE.MeshBasicMaterial({color: 0xf0f0f0, side: THREE.DoubleSide}));
+ring.rotation.x = -Math.PI/2; ring.position.y = 0.06; scene.add(ring);
+for (const a of [Math.PI/4, -Math.PI/4]) { const bar = new THREE.Mesh(new THREE.PlaneGeometry(2*D.pad_radius, 1.2), new THREE.MeshBasicMaterial({color: 0xf0f0f0, side: THREE.DoubleSide}));
+  bar.rotation.x = -Math.PI/2; bar.rotation.z = a; bar.position.y = 0.07; scene.add(bar); }
+// tower + chopsticks for the catch stage
+const towerGroup = new THREE.Group(); scene.add(towerGroup);
+if (D.catch || D.episodes.some(e => e.catch)) {
+  const tw = new THREE.Mesh(new THREE.BoxGeometry(10, 145, 10), new THREE.MeshStandardMaterial({color: 0x59606b, metalness: .4, roughness: .6}));
+  tw.position.copy(P([D.tower_xy[0] + 12, D.tower_xy[1], 72.5])); towerGroup.add(tw);
+  for (const s of [-1, 1]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(18, 3, 1.5), new THREE.MeshStandardMaterial({color: 0xb7bcc4}));
+    arm.position.copy(P([D.tower_xy[0] + 3, D.tower_xy[1] + s * 3.2, D.catch_height])); towerGroup.add(arm); }
+}
+// booster: long axis along local +y (body z), CoM at the origin
+function makeBooster(V) {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({color: 0xe9ecf1, roughness: .55, metalness: .1});
+  const soot = new THREE.MeshStandardMaterial({color: 0x3a3a3a, roughness: .8});
+  const L = V.length, r = V.radius, below = V.l_bottom - 2.0, above = L - below;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 32), white); body.position.y = (above - below)/2; g.add(body);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(r*1.01, r*1.01, 6, 32), soot); band.position.y = above - 3; g.add(band);
+  const scorch = new THREE.Mesh(new THREE.CylinderGeometry(r*1.005, r*1.005, 10, 32), new THREE.MeshStandardMaterial({color: 0x6b5f55, roughness: .9}));
+  scorch.position.y = -below + 5; g.add(scorch);
+  const finMat = new THREE.MeshStandardMaterial({color: 0x9aa1ab, metalness: .7, roughness: .35});
+  const fins = [];
+  for (let k = 0; k < 4; k++) { const a = Math.PI/4 + k*Math.PI/2; const piv = new THREE.Group();
+    piv.position.set(Math.cos(a)*(r+0.9), V.l_fins, Math.sin(a)*(r+0.9)); piv.rotation.y = -a;
+    const f = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.4, 0.25), finMat); piv.add(f); g.add(piv); fins.push(piv); }
+  for (let k = 0; k < 4; k++) { const a = k*Math.PI/2; const leg = new THREE.Mesh(new THREE.CylinderGeometry(.25, .35, 11, 8), soot);
+    leg.position.set(Math.cos(a)*(r+3.2), -below + 2.8, Math.sin(a)*(r+3.2));
+    leg.lookAt(new THREE.Vector3(Math.cos(a)*r*0.9, -below + 10, Math.sin(a)*r*0.9)); leg.rotateX(Math.PI/2); g.add(leg); }
+  const gim = new THREE.Group(); gim.position.y = -V.l_engine; g.add(gim);
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(.5, 1.0, 2.2, 20, 1, true), new THREE.MeshStandardMaterial({color: 0x2c2c2c, side: THREE.DoubleSide}));
+  bell.position.y = -1.1; gim.add(bell);
+  const flameMat = new THREE.MeshBasicMaterial({color: 0xffb347, transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending});
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1, 20, 1, true), flameMat); flame.rotation.x = Math.PI; gim.add(flame);
+  const core = new THREE.Mesh(new THREE.ConeGeometry(.55, 1, 16, 1, true), new THREE.MeshBasicMaterial({color: 0xfff3c4, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending}));
+  core.rotation.x = Math.PI; gim.add(core);
+  g.userData = {fins, gim, flame, core};
+  return g;
+}
+const booster = makeBooster(D.vehicle); scene.add(booster);
+let trail = null;
+const epSel = document.getElementById('ep');
+D.episodes.forEach((e, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${e.label} (${e.outcome})`; epSel.appendChild(o); });
+let ep = D.episodes[0], tPlay = 0, playing = true;
+function loadEp(i) {
+  ep = D.episodes[i]; tPlay = 0;
+  towerGroup.visible = ep.catch === undefined ? !!D.catch : !!ep.catch;
+  if (trail) scene.remove(trail);
+  const pts = ep.frames.map(f => P(f.pos));
+  trail = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color: ep.success ? 0x5fd38d : 0xff8a65}));
+  scene.add(trail);
+  const f0 = ep.frames[0]; camera.position.copy(P(f0.pos)).add(new THREE.Vector3(160, 40, 160));
+}
+epSel.onchange = () => loadEp(+epSel.value);
+loadEp(0);
+const playBtn = document.getElementById('play');
+playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; };
+const slider = document.getElementById('slider');
+slider.oninput = () => { const T = ep.frames[ep.frames.length-1].t; tPlay = slider.value/1000*T; };
+function frameAt(t) {
+  const F = ep.frames; let lo = 0, hi = F.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (F[m].t <= t) lo = m; else hi = m; }
+  const a = F[lo], b = F[hi], u = b.t > a.t ? Math.min(Math.max((t - a.t)/(b.t - a.t), 0), 1) : 0;
+  return {a, b, u};
+}
+const hud = document.getElementById('hud');
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min((now - last)/1000, .1); last = now;
+  const T = ep.frames[ep.frames.length-1].t;
+  if (playing) { tPlay += dt * +document.getElementById('speed').value; if (tPlay > T + 2) tPlay = 0; }
+  slider.value = Math.min(tPlay/T, 1)*1000;
+  const {a, b, u} = frameAt(Math.min(tPlay, T));
+  const pos = P(a.pos).lerp(P(b.pos), u);
+  const q = Q(a.quat).slerp(Q(b.quat), u);
+  booster.position.copy(pos); booster.quaternion.copy(q);
+  const ud = booster.userData, thr = a.thrust;
+  ud.gim.rotation.set(-a.gimbal[0], 0, a.gimbal[1]);   // body x -> local x, body y -> local -z
+  const Lf = thr > 0.01 ? 6 + 26*thr*(1 + 0.08*Math.sin(now/37)) : 0.001;
+  ud.flame.scale.set(1, Lf, 1); ud.flame.position.y = -2.2 - Lf/2;
+  ud.core.scale.set(1, Lf*0.55, 1); ud.core.position.y = -2.2 - Lf*0.275;
+  ud.fins.forEach((f, k) => f.children[0].rotation.x = (k % 2 ? a.fins[0] : a.fins[1]) * 0.35);
+  const mode = document.getElementById('cam').value;
+  if (mode === 'chase') { controls.target.copy(pos); const off = new THREE.Vector3(70, 25, 90); camera.position.lerp(pos.clone().add(off), .08); }
+  else if (mode === 'pad') { controls.target.copy(pos); camera.position.lerp(new THREE.Vector3(120, 12, 140), .05); }
+  controls.update();
+  const v = a.vel, alt = a.pos[2] - D.vehicle.l_bottom;
+  hud.innerHTML = `<b>episode</b>${ep.label}<br><b>time</b>${a.t.toFixed(2)} s<br><b>altitude</b>${alt.toFixed(1)} m<br>
+    <b>vertical</b>${v[2].toFixed(1)} m/s<br><b>horizontal</b>${Math.hypot(v[0], v[1]).toFixed(2)} m/s<br>
+    <b>tilt</b>${a.tilt.toFixed(1)}&deg;<br><b>throttle</b>${(100*thr).toFixed(0)}%<br><b>propellant</b>${(a.mass - D.vehicle.dry_mass).toFixed(0)} kg<br>
+    <b>outcome</b><span class="${ep.success ? 'ok' : 'bad'}">${ep.outcome}</span>`;
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
