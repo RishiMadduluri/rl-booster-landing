@@ -58,9 +58,9 @@ def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
     if task.catch:
         tx, ty = task.tower_xy
         ay = r + task.catch_radius + 1.2 + 0.75   # arms held open until the pins reach them
-        tower = (f'<geom name="tower" type="box" size="5 5 72" pos="{tx + 12} {ty} 72" rgba=".35 .37 .4 1"/>\n'
-                 f'<geom name="armL" type="box" size="9 0.75 1.5" pos="{tx + 3} {ty + ay:.3f} {task.catch_height}" rgba=".72 .74 .77 1"/>\n'
-                 f'<geom name="armR" type="box" size="9 0.75 1.5" pos="{tx + 3} {ty - ay:.3f} {task.catch_height}" rgba=".72 .74 .77 1"/>\n')
+        tower = (f'<geom name="tower" type="box" size="5 5 72" pos="{tx + r + 10.17:.3f} {ty} 72" rgba=".35 .37 .4 1"/>\n'
+                 f'<geom name="armL" type="box" size="9 0.75 1.5" pos="{tx + r + 1.17:.3f} {ty + ay:.3f} {task.catch_height}" rgba=".72 .74 .77 1"/>\n'
+                 f'<geom name="armR" type="box" size="9 0.75 1.5" pos="{tx + r + 1.17:.3f} {ty - ay:.3f} {task.catch_height}" rgba=".72 .74 .77 1"/>\n')
     m = veh.wet_mass
     kt, _, ka = veh.inertia_per_kg()
     return f"""

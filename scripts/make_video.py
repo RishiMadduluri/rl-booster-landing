@@ -12,7 +12,7 @@ import argparse, json, math, os, subprocess, sys, shutil, concurrent.futures as 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCENE = os.path.join(ROOT, "video", "blender_scene.py")
+SCENE = os.path.join(ROOT, "video", "blender_scene_v2.py")     # detailed vehicle models; v1 kept for reference
 
 
 def broadcast_edl(D):
@@ -23,7 +23,7 @@ def broadcast_edl(D):
                 ("tower", None, end - 1.8), ("arm", None, end)]
     else:
         cuts = [("tracker", 0, max(ign + 2.7, 5.0)), ("onboard_top", None, min(ign + 10, legs - 8)),
-                ("chase", None, legs - 2.5), ("onboard_engine", None, legs + 2.6), ("chase", None, td - 2.2),
+                ("cine", None, legs - 2.5), ("onboard_engine", None, legs + 2.6), ("cine", None, td - 2.2),
                 ("deck", None, end)]
     out, t = [], 0.0
     for cam, a, b in cuts:
@@ -65,6 +65,39 @@ def font(size, bold=False):
             if os.path.exists(p):
                 return ImageFont.truetype(p, size)
     return ImageFont.load_default()
+
+
+import numpy as np
+
+
+class Post:
+    """Camera-and-lens finish: a little barrel distortion and colour fringing on the onboard cameras, highlight
+    bloom, vignette and fine film grain on everything. Cheap numpy work done after Blender."""
+
+    def __init__(self, W, H, seed=0):
+        self.W, self.H = W, H; self.rng = np.random.default_rng(seed)
+        y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+        nx, ny = (x - W / 2) / (W / 2), (y - H / 2) / (W / 2)
+        r2 = nx * nx + ny * ny
+        self.vig = (1.0 - 0.28 * np.clip(r2 / 1.2, 0, 1) ** 1.3)[..., None].astype(np.float32)
+        k = 0.16                                  # barrel distortion for the onboard lenses
+        f = 1 + k * r2
+        self.map = {}
+        for ch, sc in ((0, 1.004), (1, 1.0), (2, 0.996)):     # slight lateral colour fringing
+            sx = np.clip(W / 2 + nx * f * sc * (W / 2) / (1 + k * 0.55), 0, W - 1)
+            sy = np.clip(H / 2 + ny * f * sc * (W / 2) / (1 + k * 0.55), 0, H - 1)
+            self.map[ch] = (sy.astype(np.int32), sx.astype(np.int32))
+
+    def __call__(self, im, cam):
+        a = np.asarray(im.convert("RGB"), dtype=np.float32)
+        if cam.startswith("onboard"):
+            a = np.stack([a[self.map[c][0], self.map[c][1], c] for c in range(3)], -1)
+        lum = a.mean(-1)
+        hi = Image.fromarray(np.clip((a - 200) * 2.2, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(self.W / 70))
+        a = a + 0.45 * np.asarray(hi, dtype=np.float32)
+        a = a * self.vig
+        a = a + self.rng.normal(0, 2.6, a.shape[:2])[..., None]
+        return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
 class Overlay:
@@ -153,7 +186,7 @@ class Overlay:
         clock = "T+ 00:%02d:%02d" % (int(t) // 60, int(t) % 60)
         tw = d.textlength(clock, font=self.f_mid)
         d.text((cx - tw / 2, cy - R + int(10 * s)), clock, font=self.f_mid, fill=white)
-        lab = {"onboard_top": "ONBOARD", "onboard_engine": "ONBOARD", "chase": "CHASE", "deck": "DECK CAM",
+        lab = {"onboard_top": "ONBOARD", "onboard_engine": "ONBOARD", "chase": "CHASE", "cine": "CHASE", "deck": "DECK CAM",
                "tracker": "TRACKING", "tower": "TOWER CAM", "arm": "ARM CAM"}.get(cam, cam.upper())
         d.text((W - int(34 * s) - d.textlength(lab, font=self.f_tiny), int(22 * s)), lab, font=self.f_tiny, fill=(255, 255, 255, 170))
         d.text((int(34 * s), int(22 * s)), "SIMULATION", font=self.f_tiny, fill=(255, 255, 255, 140))
@@ -191,7 +224,7 @@ def main():
             order.append((si, j, cam, bounds[j], bounds[j + 1]))
     with cf.ThreadPoolExecutor(a.workers) as ex:
         list(ex.map(render_range, jobs))
-    W, H = map(int, a.res.split("x")); ov = Overlay(D, W, H)
+    W, H = map(int, a.res.split("x")); ov = Overlay(D, W, H); post = Post(W, H)
     final = os.path.join(work, "final"); os.makedirs(final)
     idx = 0
     for (si, j, cam, t0, t1), job in zip(order, jobs):
@@ -201,7 +234,7 @@ def main():
             files = files[:-1]
         for fi, f in enumerate(files):
             t = t0 + fi / a.fps
-            im = Image.open(os.path.join(d, f))
+            im = post(Image.open(os.path.join(d, f)), cam)
             if not a.no_overlay:
                 im = ov.draw(im, min(t, end), cam)
             im.save(os.path.join(final, f"{idx:05d}.png")); idx += 1

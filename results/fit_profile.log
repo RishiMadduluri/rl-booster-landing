@@ -1,0 +1,12 @@
+iter 0: best 15.73 m/s RMS (fails 0), mean 20.18
+iter 1: best 15.60 m/s RMS (fails 0), mean 17.38
+iter 2: best 14.28 m/s RMS (fails 0), mean 14.73
+iter 3: best 13.77 m/s RMS (fails 0), mean 14.16
+iter 4: best 13.68 m/s RMS (fails 0), mean 13.85
+iter 5: best 13.13 m/s RMS (fails 0), mean 13.31
+iter 6: best 12.97 m/s RMS (fails 0), mean 13.07
+iter 7: best 12.99 m/s RMS (fails 0), mean 13.04
+iter 8: best 12.85 m/s RMS (fails 0), mean 12.94
+iter 9: best 12.68 m/s RMS (fails 0), mean 12.74
+search-tuned landing_burn gains on the accurate preset: 50.00 m/s RMS, 0 failed
+fitted: 12.68 m/s RMS, 0 failed, params {"brake_frac": 0.777, "ign_frac": 0.883, "h_tail": 57.918, "tail_margin": 2.095, "kv": 1.904, "tau_v": 2.674}

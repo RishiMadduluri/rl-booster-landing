@@ -42,12 +42,17 @@ class Vehicle:
     # --- cold-gas RCS (nitrogen thrusters near the top) ---
     rcs_torque: tuple = (15e3, 15e3, 8e3)   # N*m max about body x, y, z [est]
 
+    inertia_k2: tuple | None = None     # optional (transverse, transverse, axial) radii of gyration squared, m^2
+
     @property
     def wet_mass(self) -> float:
         return self.dry_mass + self.prop_mass
 
     def inertia_per_kg(self):
-        """Uniform solid cylinder radii of gyration squared (transverse, transverse, axial)."""
+        """Radii of gyration squared (transverse, transverse, axial): the preset's own values if it has them,
+        else a uniform solid cylinder."""
+        if self.inertia_k2 is not None:
+            return tuple(self.inertia_k2)
         kt = self.length ** 2 / 12.0 + self.radius ** 2 / 4.0
         ka = self.radius ** 2 / 2.0
         return (kt, kt, ka)

@@ -1,0 +1,1 @@
+Landing-burn segments cut from shahar603/Telemetry-Data (Unlicense, public domain): speed and altitude read off SpaceX launch webcasts. Five RTLS landings, resampled at 0.5 s. Made by scripts in this repo; see results/telemetry_fit.md.

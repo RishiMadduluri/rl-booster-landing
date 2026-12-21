@@ -30,14 +30,20 @@ def make(params, env):
     return c
 
 
+VEHICLE = None      # set from --vehicle (booster/vehicles.py preset)
+SHAPED = False      # add partial credit for slow, close arrivals so the search has a slope when nothing succeeds yet
+
+
 def score(params, task, n, seeds):
     tot = 0.0
     for sd in seeds:
-        env = BoosterEnv(n, task, seed=sd)
+        env = BoosterEnv(n, task, seed=sd, vehicle=VEHICLE)
         c = make(params, env)
         res, _ = run_episodes(env, lambda e: c(e.state()))
         codes = res["code"].astype(int)
         tot += float(np.mean((codes == LANDED) | (codes == CAUGHT)))
+        if SHAPED:
+            tot += 0.3 * float(np.mean(np.clip(1 - res["vz"] / 20, 0, 1))) + 0.2 * float(np.mean(np.clip(1 - res["miss"] / 10, 0, 1)))
     return tot / len(seeds)
 
 
@@ -46,7 +52,11 @@ def main():
     ap.add_argument("--task", default="terminal"); ap.add_argument("--iters", type=int, default=8)
     ap.add_argument("--pop", type=int, default=16); ap.add_argument("--n", type=int, default=256)
     ap.add_argument("--seeds", default="0,1"); ap.add_argument("--eval-n", type=int, default=500)
+    ap.add_argument("--vehicle", default="default"); ap.add_argument("--shaped", action="store_true")
     a = ap.parse_args()
+    global VEHICLE, SHAPED
+    from booster.vehicles import get_vehicle
+    VEHICLE, SHAPED = get_vehicle(a.vehicle), a.shaped
     seeds = [int(s) for s in a.seeds.split(",")]
     lo = np.array([SPACE[k][0] for k in NAMES]); hi = np.array([SPACE[k][1] for k in NAMES])
     mu = np.array([SPACE[k][2] for k in NAMES]); sd = (hi - lo) / 4
@@ -68,7 +78,7 @@ def main():
     json.dump(allg, open(path, "w"), indent=1)
     # held-out report (seed 12345, never used above)
     for label, p in [("Cascade (hand-tuned)", dict(zip(NAMES, [SPACE[k][2] for k in NAMES]))), ("Cascade (search-tuned)", params)]:
-        env = BoosterEnv(a.eval_n, a.task, seed=12345)
+        env = BoosterEnv(a.eval_n, a.task, seed=12345, vehicle=VEHICLE)
         c = make(p, env)
         res, _ = run_episodes(env, lambda e: c(e.state()))
         s = summarize(res, label); print(a.task, fmt(s), flush=True)

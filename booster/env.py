@@ -342,7 +342,7 @@ class BoosterEnv:
             mark(crossed & ok, CAUGHT)
             mark(crossed & ~ok, CATCH_MISS)
             # tower column sits behind the catch point (+x side); body must not intersect it
-            col = txy + torch.tensor([12.0, 0.0], device=self.device, dtype=self.dtype)
+            col = txy + torch.tensor([V.radius + 10.17, 0.0], device=self.device, dtype=self.dtype)   # 12 m for Falcon 9
             d_col = (self.pos[:, :2] - col).norm(dim=-1)
             mark((d_col < T.tower_radius + V.radius) & (self.pos[:, 2] < T.catch_height + 40), TOWER)
         td = foot_z <= 0.0
