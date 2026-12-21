@@ -50,6 +50,24 @@ td.num{font-variant-numeric:tabular-nums}
 .facts small{color:var(--mut);display:block}
 .note{color:var(--mut);font-size:14px}
 pre,.scroll{overflow-x:auto}
+.feed{position:absolute;bottom:auto;top:10px;font:600 12px/1 Figtree,sans-serif;letter-spacing:.12em;color:rgba(255,255,255,.85);text-shadow:0 1px 3px #000;pointer-events:none;padding:5px 8px;background:rgba(0,0,0,.35);border-radius:4px}
+.vignette{position:absolute;top:0;bottom:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65) 100%)}
+.strip{position:absolute;left:0;right:0;bottom:0;display:flex;gap:14px;align-items:center;padding:10px 16px 12px;background:linear-gradient(0deg,rgba(0,0,0,.82),rgba(0,0,0,0));pointer-events:none}
+.strip .g{position:relative;width:96px;height:96px;flex:none}
+.strip svg{width:96px;height:96px;transform:rotate(-90deg)}
+.strip .trk{fill:none;stroke:rgba(255,255,255,.18);stroke-width:7}
+.strip .arc{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;transition:stroke-dasharray .1s}
+.strip .arc.alt{stroke:#9fd8ff}
+.strip .gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.strip .gv b{font-size:24px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.strip .gv small{font-size:9px;letter-spacing:.1em;color:#c9d3e3;margin-top:3px}
+.strip .tl{flex:1;min-width:120px}
+.strip .tlb{position:relative;height:4px;background:rgba(255,255,255,.22);border-radius:2px;margin:26px 0 10px}
+.strip .tlb i{position:absolute;left:0;top:0;bottom:0;background:#fff;border-radius:2px}
+.strip .ev{position:absolute;top:-24px;transform:translateX(-50%);font-size:10px;letter-spacing:.08em;white-space:nowrap;color:#dfe6f0}
+.strip .ev em{position:absolute;left:50%;top:20px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#07090f;border:2px solid #fff}
+.strip .tlc{display:flex;justify-content:space-between;gap:10px;font-size:12px;letter-spacing:.08em;color:#c9d3e3;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.strip .g{width:64px;height:64px}.strip svg{width:64px;height:64px}.strip .gv b{font-size:16px}.strip .ev{font-size:8px}}
 @media(max-width:700px){.lane-hud{font-size:11px;min-width:0;padding:6px}.lane-hud .k{width:50px}#stage{height:70vh}}
 @media(prefers-reduced-motion:reduce){.badge{transition:none}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
@@ -68,8 +86,8 @@ pre,.scroll{overflow-x:auto}
     <select id="ep" aria-label="Starting state"></select>
     <button id="play" aria-label="Play or pause">Pause</button>
     <select id="speed" aria-label="Speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
-    <select id="cam" aria-label="Camera"><option value="director" selected>Director camera</option><option value="chase">Chase</option><option value="deck">Deck level</option><option value="orbit">Free orbit</option></select>
-    <select id="lanes" aria-label="Layout"><option value="all" selected>Side by side</option></select>
+    <select id="cam" aria-label="Camera"><option value="director" selected>Webcast director</option><option value="tracker">Long-range tracking</option><option value="deck">Deck camera</option><option value="chase">Chase</option><option value="orbit">Free orbit</option></select>
+    <select id="lanes" aria-label="Layout"></select>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline">
     <span id="tlabel">0.0 s</span>
   </div>
@@ -219,11 +237,16 @@ function makeLane(name) {
 }
 
 // ---------------------------------------------------------------- data / state
-let scen = D.scenarios[0], epIdx = 0, lanes = [], tPlay = 0, playing = true, layout = 'all';
+// Layouts: "webcast" = one controller, two feeds side by side (onboard + ground) with a telemetry strip,
+// like a launch-provider landing webcast; "compare" = one feed per controller, same start, same time.
+let scen = D.scenarios[0], epIdx = 0, lanes = [], views = [], tPlay = 0, playing = true;
+let layout = 'webcast', webCtrl = null;
 const huds = $('huds');
+const FEED = {onboard: 'BOOSTER ONBOARD', tracker: 'LONG-RANGE TRACKING', deck: 'DECK CAMERA', tower: 'TOWER CAMERA',
+              arm: 'CATCH ARM CAMERA', chase: 'CHASE', orbit: 'FREE CAMERA'};
 function buildScenarioUI() {
   const box = $('scen'); box.innerHTML = '';
-  D.scenarios.forEach((s, i) => { const b = document.createElement('button'); b.textContent = s.name; b.id = 'sc-' + s.id;
+  D.scenarios.forEach(s => { const b = document.createElement('button'); b.textContent = s.name; b.id = 'sc-' + s.id;
     b.onclick = () => { scen = s; epIdx = 0; setup(); }; box.appendChild(b); });
 }
 function setup() {
@@ -234,30 +257,64 @@ function setup() {
     const res = scen.controllers.map(c => e.runs[c] ? (e.runs[c].success ? '\u2713' : '\u2717') : '-').join(' ');
     o.textContent = `Start ${i + 1}  (${res})`; ep.appendChild(o); });
   ep.value = epIdx;
-  const ls = $('lanes'); const keep = layout; ls.innerHTML = '<option value="all">Side by side</option>' + scen.controllers.map(c => `<option value="${esc(c)}">${esc(c)} only</option>`).join('');
-  ls.value = [...ls.options].some(o => o.value === keep) ? keep : 'all'; layout = ls.value;
+  if (!webCtrl || !scen.controllers.includes(webCtrl)) webCtrl = scen.controllers[scen.controllers.length - 1];
+  const ls = $('lanes');
+  ls.innerHTML = scen.controllers.map(c => `<option value="web:${esc(c)}">Webcast: ${esc(c)}</option>`).join('') + '<option value="compare">Compare all controllers</option>';
+  ls.value = layout === 'compare' ? 'compare' : 'web:' + webCtrl;
   loadEpisode();
 }
+function events(ep) {
+  const F = ep.frames, out = [];
+  const ign = F.find(f => f.lit && f.thrust > 0.05);
+  if (ign) out.push({t: ign.t, name: F[0].lit ? 'LANDING BURN' : 'ENGINE START'});
+  if (!scen.catch) { const lg = F.find(f => f.pos[2] - V.l_bottom < 160); if (lg) out.push({t: lg.t, name: 'LEGS DEPLOY'}); }
+  out.push({t: F[F.length - 1].t, name: scen.catch ? 'CATCH' : 'TOUCHDOWN'});
+  return out;
+}
 function loadEpisode() {
-  lanes.forEach(l => l.scene.traverse(o => { o.geometry?.dispose?.(); }));
-  const names = layout === 'all' ? scen.controllers.filter(c => scen.episodes[epIdx].runs[c]) : [layout];
+  lanes.forEach(l => l.scene.traverse(o => o.geometry?.dispose?.()));
+  const runs = scen.episodes[epIdx].runs;
+  const names = layout === 'compare' ? scen.controllers.filter(c => runs[c]) : [webCtrl].filter(c => runs[c]);
   lanes = names.map(n => makeLane(n));
+  views = [];
   huds.innerHTML = '';
-  lanes.forEach((l, i) => {
-    l.ep = scen.episodes[epIdx].runs[l.name];
+  lanes.forEach(l => {
+    l.ep = runs[l.name]; l.ev = events(l.ep); l.tEnd = l.ep.frames[l.ep.frames.length - 1].t;
     l.tower.g.visible = !!scen.catch; l.ship.visible = !scen.catch;
     l.booster.legs.forEach(x => x.visible = !scen.catch);
-    const pts = l.ep.frames.map(f => P(f.pos)); l.trail.geometry.setFromPoints(pts);
-    const h = document.createElement('div'); h.className = 'lane-hud'; h.style.borderColor = COLORS[l.name]; huds.appendChild(h); l.hud = h;
-    const b = document.createElement('div'); b.className = 'badge ' + (l.ep.success ? 'ok' : 'bad'); b.textContent = l.ep.label_outcome || l.ep.outcome; huds.appendChild(b); l.badge = b;
+    l.trail.geometry.setFromPoints(l.ep.frames.map(f => P(f.pos)));
+    l.trail.visible = layout === 'compare';
   });
+  if (layout === 'compare') lanes.forEach(l => views.push({lane: l, kind: 'auto', cam: new THREE.PerspectiveCamera(45, 1, .5, 20000)}));
+  else if (lanes.length) { views.push({lane: lanes[0], kind: 'onboard', cam: new THREE.PerspectiveCamera(95, 1, .2, 20000)});
+                           views.push({lane: lanes[0], kind: 'auto', cam: new THREE.PerspectiveCamera(45, 1, .5, 20000)}); }
+  views.forEach((v, i) => {
+    v.label = document.createElement('div'); v.label.className = 'feed'; huds.appendChild(v.label);
+    if (v.kind === 'onboard') { v.vig = document.createElement('div'); v.vig.className = 'vignette'; huds.appendChild(v.vig); }
+    if (layout === 'compare') { v.hud = document.createElement('div'); v.hud.className = 'lane-hud'; v.hud.style.borderColor = COLORS[v.lane.name]; huds.appendChild(v.hud); }
+    v.badge = document.createElement('div'); v.badge.className = 'badge ' + (v.lane.ep.success ? 'ok' : 'bad');
+    v.badge.textContent = v.lane.ep.label_outcome || v.lane.ep.outcome; huds.appendChild(v.badge);
+  });
+  if (layout !== 'compare' && lanes.length) { const st = document.createElement('div'); st.className = 'strip'; st.id = 'strip'; huds.appendChild(st); buildStrip(lanes[0]); }
   tPlay = 0; layoutHuds(); resetControls();
 }
 function layoutHuds() {
-  const n = lanes.length, W = canvas.clientWidth;
-  lanes.forEach((l, i) => { l.hud.style.left = (i * W / n + 10) + 'px'; l.badge.style.left = ((i + .5) * W / n) + 'px'; });
+  const n = views.length, W = canvas.clientWidth;
+  views.forEach((v, i) => { const x = i * W / n;
+    v.label.style.left = (x + 12) + 'px'; v.badge.style.left = (x + W / n / 2) + 'px';
+    if (v.hud) v.hud.style.left = (x + 10) + 'px';
+    if (v.vig) { v.vig.style.left = x + 'px'; v.vig.style.width = (W / n) + 'px'; } });
 }
-const T = () => Math.max(...lanes.map(l => l.ep.frames[l.ep.frames.length - 1].t));
+function buildStrip(l) {
+  const T0 = l.tEnd || 1;
+  $('strip').innerHTML = `<div class="g"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="trk"/><circle cx="60" cy="60" r="50" class="arc" id="g-spd"/></svg>
+      <div class="gv"><b id="v-spd">0</b><small>SPEED KM/H</small></div></div>
+    <div class="g"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="trk"/><circle cx="60" cy="60" r="50" class="arc alt" id="g-alt"/></svg>
+      <div class="gv"><b id="v-alt">0</b><small id="u-alt">ALTITUDE KM</small></div></div>
+    <div class="tl"><div class="tlb"><i id="tl-fill"></i>${l.ev.map(e => `<span class="ev" style="left:${(100 * e.t / T0).toFixed(1)}%"><em></em>${esc(e.name)}</span>`).join('')}</div>
+      <div class="tlc"><span id="clock">T+ 00:00:00</span><span>${esc(l.name)}</span><span id="thr">THROTTLE 0%</span></div></div>`;
+}
+const T = () => Math.max(...lanes.map(l => l.tEnd));
 function frameAt(ep, t) {
   const F = ep.frames; if (t >= F[F.length - 1].t) return {a: F[F.length - 1], b: F[F.length - 1], u: 0, end: true};
   let lo = 0, hi = F.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (F[m].t <= t) lo = m; else hi = m; }
@@ -265,88 +322,132 @@ function frameAt(ep, t) {
 }
 // ---------------------------------------------------------------- controls
 $('ep').onchange = e => { epIdx = +e.target.value; loadEpisode(); };
-$('lanes').onchange = e => { layout = e.target.value; loadEpisode(); };
+$('lanes').onchange = e => { const v = e.target.value; if (v === 'compare') layout = 'compare'; else { layout = 'webcast'; webCtrl = v.slice(4); } loadEpisode(); };
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
 $('scrub').oninput = e => { tPlay = e.target.value / 1000 * T(); };
 let orbit = null;
-function resetControls() { if (orbit) orbit.dispose(); orbit = new OrbitControls(lanes[0].camera, canvas); orbit.enableDamping = true; orbit.enabled = $('cam').value === 'orbit';
-  const f = lanes[0].ep.frames[0]; lanes[0].camera.position.copy(P(f.pos)).add(new THREE.Vector3(150, 30, 150)); orbit.target.copy(P(f.pos)); }
-$('cam').onchange = () => { orbit.enabled = $('cam').value === 'orbit'; };
+function resetControls() {
+  if (orbit) orbit.dispose();
+  const v = views.find(x => x.kind !== 'onboard') || views[0]; if (!v) return;
+  orbit = new OrbitControls(v.cam, canvas); orbit.enableDamping = true; orbit.enabled = $('cam').value === 'orbit';
+  const f = v.lane.ep.frames[0]; v.cam.position.copy(P(f.pos)).add(new THREE.Vector3(150, 30, 150)); orbit.target.copy(P(f.pos));
+}
+$('cam').onchange = () => { if (orbit) orbit.enabled = $('cam').value === 'orbit'; };
 addEventListener('keydown', e => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); $('play').click(); } });
 
 // ---------------------------------------------------------------- per-frame update
-const tmpV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+const tmpV = new THREE.Vector3();
 function updateLane(l, t, dt, now) {
+  if (l.lastT === t && l.state) return l.state;                      // two feeds share one lane: update once
   const {a, b, u, end} = frameAt(l.ep, t);
   const pos = P(a.pos).lerp(P(b.pos), u), q = Q(a.quat).slerp(Q(b.quat), u);
   const B = l.booster; B.g.position.copy(pos); B.g.quaternion.copy(q);
   const thr = a.lit === false ? 0 : a.thrust;
   B.gim.rotation.set(-a.gimbal[0], 0, a.gimbal[1]);
-  const Lc = thr > .01 ? 5 + 22*thr*(1 + .06*Math.sin(now/29)) : .001;
-  B.core.scale.set(1, Lc, 1); B.core.position.y = -2.2 - Lc/2; B.glow.intensity = thr * 9000;
+  const Lc = thr > .01 ? 5 + 22 * thr * (1 + .06 * Math.sin(now / 29)) : .001;
+  B.core.scale.set(1, Lc, 1); B.core.position.y = -2.2 - Lc / 2; B.glow.intensity = thr * 9000;
   B.fins.forEach((f, k) => f.children[0].rotation.x = ((k % 2 ? a.fins[0] : a.fins[1]) || 0) * .35);
   const altDeck = a.pos[2] - V.l_bottom;
   const deploy = Math.min(Math.max((160 - altDeck) / 60, 0), 1);      // legs swing out over the last ~160 m
   B.legs.forEach(x => x.rotation.z = -deploy * 2.02);
-  // plume particles, in world space
   const pl = l.plume, nozzle = new THREE.Vector3(0, -V.l_engine - 2.2, 0).applyQuaternion(q).add(pos);
   const dir = new THREE.Vector3(0, -1, 0).applyEuler(new THREE.Euler(-a.gimbal[0], 0, a.gimbal[1])).applyQuaternion(q).normalize();
   const emit = end ? 0 : Math.floor(thr * 900 * dt);
   for (let k = 0; k < emit; k++) { const p = pl.p[pl.next]; pl.next = (pl.next + 1) % pl.p.length;
     p.age = 0; p.life = .5 + Math.random() * .7; p.o.copy(nozzle);
-    p.v.copy(dir).multiplyScalar(55 + 40*Math.random()).add(tmpV.set(Math.random()-.5, Math.random()-.5, Math.random()-.5).multiplyScalar(14)); }
-  for (let i = 0; i < pl.p.length; i++) { const p = pl.p[i]; p.age += dt; const k = i*3;
-    if (p.age > p.life) { pl.pos[k+1] = -999; continue; }
+    p.v.copy(dir).multiplyScalar(55 + 40 * Math.random()).add(tmpV.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(14)); }
+  for (let i = 0; i < pl.p.length; i++) { const p = pl.p[i]; p.age += dt; const k = i * 3;
+    if (p.age > p.life) { pl.pos[k + 1] = -999; continue; }
     p.o.addScaledVector(p.v, dt);
-    if (p.o.y < .4 && !scen.catch && Math.abs(p.o.x) < 46 && Math.abs(p.o.z) < 26) { p.o.y = .4; const rad = tmpV.set(p.v.x, 0, p.v.z); if (rad.lengthSq() < 1) rad.set(Math.random()-.5, 0, Math.random()-.5); rad.normalize().multiplyScalar(Math.abs(p.v.y) * .8 + 10); p.v.set(rad.x, 3, rad.z); }
-    p.v.multiplyScalar(1 - 1.6*dt);
-    pl.pos[k] = p.o.x; pl.pos[k+1] = p.o.y; pl.pos[k+2] = p.o.z;
-    const f = p.age / p.life; pl.col[k] = 1.0*(1-f*.3); pl.col[k+1] = .85 - .55*f; pl.col[k+2] = .5 - .45*f; }
+    if (p.o.y < .4 && !scen.catch && Math.abs(p.o.x) < 46 && Math.abs(p.o.z) < 26) { p.o.y = .4; const rad = tmpV.set(p.v.x, 0, p.v.z); if (rad.lengthSq() < 1) rad.set(Math.random() - .5, 0, Math.random() - .5); rad.normalize().multiplyScalar(Math.abs(p.v.y) * .8 + 10); p.v.set(rad.x, 3, rad.z); }
+    p.v.multiplyScalar(1 - 1.6 * dt);
+    pl.pos[k] = p.o.x; pl.pos[k + 1] = p.o.y; pl.pos[k + 2] = p.o.z;
+    const f = p.age / p.life; pl.col[k] = 1.0 * (1 - f * .3); pl.col[k + 1] = .85 - .55 * f; pl.col[k + 2] = .5 - .45 * f; }
   pl.pts.geometry.attributes.position.needsUpdate = true; pl.pts.geometry.attributes.color.needsUpdate = true;
-  // chopstick arms close when the pins arrive
   if (scen.catch) { const pin = new THREE.Vector3(0, D.pin_height, 0).applyQuaternion(q).add(pos);
     const near = Math.abs(pin.y - D.catch_height) < 15 && Math.hypot(pin.x - D.tower_xy[0], pin.z + D.tower_xy[1]) < 4;
     l.armT = Math.min(Math.max((l.armT || 0) + (near || (end && l.ep.success) ? dt : -dt) * 1.2, 0), 1);
     l.tower.arms.forEach(({piv, s}) => piv.rotation.y = s * (0.55 - 0.5 * l.armT)); }
-  return {pos, a, end, altDeck, thr};
+  l.lastT = t; l.state = {pos, q, a, end, altDeck, thr};
+  return l.state;
 }
-function directorCam(cam, pos, t, Tt, i, altDeck) {
-  const f = t / Math.max(Tt, 1e-6);
-  let off;
-  if (altDeck > 600) off = new THREE.Vector3(240, -90, 260);           // wide, looking up at the falling stage
-  else if (altDeck > 70) off = new THREE.Vector3(110, -25, 120);
-  else off = new THREE.Vector3(95, 6 - pos.y, 105);                     // deck level for the touchdown
-  const target = pos.clone().add(off);
-  cam.position.lerp(target, .06);
-  cam.lookAt(pos.x, pos.y + (altDeck < 70 ? -6 : 0), pos.z);
+// webcast cameras ---------------------------------------------------------------
+const TRACKER = new THREE.Vector3(-2600, 18, 1900);                 // a long lens on the shore, ~3 km away
+function autoKind(l, s) {
+  if (scen.catch) return s.altDeck > 320 ? 'tracker' : (s.altDeck > 70 ? 'tower' : 'arm');
+  return s.altDeck > 450 ? 'tracker' : 'deck';
+}
+function shake(cam, amp) { if (amp > 0) { cam.rotateX((Math.random() - .5) * amp); cam.rotateY((Math.random() - .5) * amp); } }
+function placeCam(v, kind, s, now, dtReal) {
+  const cam = v.cam, l = v.lane, pos = s.pos, q = s.q, r = V.radius;
+  if (kind === 'onboard') {   // on the interstage, looking down the side at the legs, the plume and the deck
+    cam.fov = 95;
+    cam.position.copy(new THREE.Vector3(r + 1.1, V.l_fins - 5, 0).applyQuaternion(q).add(pos));
+    cam.up.copy(new THREE.Vector3(0, 0, 1).applyQuaternion(q));
+    cam.lookAt(new THREE.Vector3(r + 3.2, -V.l_engine - 45, 0).applyQuaternion(q).add(pos));
+    shake(cam, .004 + .01 * s.thr);
+  } else if (kind === 'tracker') {   // long lens: keep the stage and its plume ~40% of the frame height
+    cam.position.copy(TRACKER); cam.up.set(0, 1, 0);
+    const d = TRACKER.distanceTo(pos); cam.fov = THREE.MathUtils.clamp(2 * Math.atan(55 / d) * 180 / Math.PI, 0.8, 30);
+    const want = new THREE.Matrix4().lookAt(cam.position, pos, cam.up), qq = new THREE.Quaternion().setFromRotationMatrix(want);
+    if (v.lastKind !== 'tracker') cam.quaternion.copy(qq); else cam.quaternion.slerp(qq, Math.min(1, dtReal * 4));   // operator lag
+  } else if (kind === 'deck') {   // fixed on the drone ship, near a corner, looking up as it comes in
+    cam.fov = 62; cam.up.set(0, 1, 0); cam.position.set(36, 2.2, 21);
+    cam.lookAt(pos.x * .6, Math.max(pos.y - 10, 12) * .85, pos.z * .6);
+    const since = (tPlay - l.tEnd); shake(cam, since > 0 && since < 1.2 && !scen.catch ? .02 * (1.2 - since) : 0);
+  } else if (kind === 'tower') {   // at the tower base, looking up past the arms
+    const tx = D.tower_xy[0], ty = D.tower_xy[1];
+    cam.fov = 58; cam.up.set(0, 1, 0); cam.position.copy(P([tx + 4, ty - 16, 6])); cam.lookAt(pos);
+  } else if (kind === 'arm') {     // on the arm carriage, looking across at the pins as they arrive
+    const tx = D.tower_xy[0], ty = D.tower_xy[1];
+    cam.fov = 70; cam.up.set(0, 1, 0); cam.position.copy(P([tx + 6, ty + 7, D.catch_height + 6]));
+    cam.lookAt(P([tx, ty, D.catch_height + 6]).lerp(pos, .5));
+  } else if (kind === 'chase') {
+    cam.fov = 45; cam.up.set(0, 1, 0); cam.position.lerp(pos.clone().add(new THREE.Vector3(70, 18, 85)), .1); cam.lookAt(pos);
+  }
+  v.lastKind = kind;
+  cam.updateProjectionMatrix();
 }
 let last = performance.now();
 function tick(now) {
-  const dt = Math.min((now - last) / 1000, .05); last = now;
-  const Tt = T();
-  if (playing) { tPlay += dt * +$('speed').value; if (tPlay > Tt + 3) { tPlay = 0; lanes.forEach(l => l.armT = 0); } }
+  const dtReal = Math.min(Math.max((now - last) / 1000, 0), .05); last = now;
+  if (!lanes.length) { requestAnimationFrame(tick); return; }
+  const sp = +$('speed').value, dt = playing ? dtReal * sp : 0, Tt = T();
+  if (playing) { tPlay += dt; if (tPlay > Tt + 3) { tPlay = 0; lanes.forEach(l => l.armT = 0); } }
   $('scrub').value = Math.min(tPlay / Tt, 1) * 1000; $('tlabel').textContent = Math.min(tPlay, Tt).toFixed(1) + ' s';
   seaMat.uniforms.t.value = now / 1000;
-  const W = canvas.clientWidth, H = canvas.clientHeight; const n = lanes.length;
-  if (canvas.width !== Math.floor(W * renderer.getPixelRatio()) || canvas.height !== Math.floor(H * renderer.getPixelRatio())) { renderer.setSize(W, H, false); layoutHuds(); }
+  const W = canvas.clientWidth, H = canvas.clientHeight, n = views.length, pr = renderer.getPixelRatio();
+  if (canvas.width !== Math.floor(W * pr) || canvas.height !== Math.floor(H * pr)) { renderer.setSize(W, H, false); layoutHuds(); }
   const mode = $('cam').value;
-  let rel = null;
-  lanes.forEach((l, i) => {
-    const s = updateLane(l, tPlay, playing ? dt * +$('speed').value : 0, now);
-    const cam = l.camera; cam.aspect = (W / n) / H; cam.updateProjectionMatrix();
-    if (mode === 'orbit') { if (i === 0) { orbit.target.copy(s.pos); orbit.update(); rel = cam.position.clone().sub(s.pos); } else cam.position.copy(s.pos).add(rel), cam.lookAt(s.pos); }
-    else if (mode === 'chase') { cam.position.lerp(s.pos.clone().add(new THREE.Vector3(70, 18, 85)), .1); cam.lookAt(s.pos); }
-    else if (mode === 'deck') { cam.position.lerp(new THREE.Vector3(85, 4, 110), .1); cam.lookAt(s.pos); }
-    else directorCam(cam, s.pos, tPlay, Tt, i, s.altDeck);
+  lanes.forEach(l => { l.lastT = null; });
+  views.forEach((v, i) => {
+    const s = updateLane(v.lane, tPlay, dt, now);
+    const cam = v.cam; cam.aspect = (W / n) / H;
+    let kind = v.kind === 'onboard' ? 'onboard' : (mode === 'director' ? autoKind(v.lane, s) : mode);
+    if (kind === 'orbit') { orbit.target.copy(s.pos); orbit.update(); cam.updateProjectionMatrix(); }
+    else placeCam(v, kind, s, now, dtReal);
+    v.label.textContent = FEED[kind] || '';
     const x = Math.floor(i * W / n), w = Math.floor(W / n);
-    renderer.setViewport(x, 0, w, H); renderer.setScissor(x, 0, w, H); renderer.render(l.scene, cam);
-    const v = s.a.vel, fuel = Math.max(s.a.mass - V.dry_mass, 0);
-    l.hud.innerHTML = `<b style="color:${COLORS[l.name]}">${esc(l.name)}</b><br><span class="k">altitude</span>${Math.max(s.altDeck, 0).toFixed(0)} m<br>` +
-      `<span class="k">descent</span>${(-v[2]).toFixed(1)} m/s<br><span class="k">sideways</span>${Math.hypot(v[0], v[1]).toFixed(1)} m/s<br>` +
-      `<span class="k">tilt</span>${s.a.tilt.toFixed(1)}&deg;<br><span class="k">throttle</span>${(100 * s.thr).toFixed(0)}%<div class="bar"><i style="width:${(100*s.thr).toFixed(0)}%"></i></div>` +
-      `<span class="k">propellant</span>${fuel.toFixed(0)} kg<br><span class="k">wind</span>${Math.hypot(...(s.a.wind || [0, 0])).toFixed(1)} m/s`;
-    l.badge.style.opacity = s.end ? 1 : 0;
+    renderer.setViewport(x, 0, w, H); renderer.setScissor(x, 0, w, H); renderer.render(v.lane.scene, cam);
+    v.badge.style.opacity = s.end ? 1 : 0;
+    if (v.hud) { const a = s.a, vel = a.vel, fuel = Math.max(a.mass - V.dry_mass, 0);
+      v.hud.innerHTML = `<b style="color:${COLORS[v.lane.name]}">${esc(v.lane.name)}</b><br><span class="k">altitude</span>${Math.max(s.altDeck, 0).toFixed(0)} m<br>` +
+        `<span class="k">descent</span>${(-vel[2]).toFixed(1)} m/s<br><span class="k">sideways</span>${Math.hypot(vel[0], vel[1]).toFixed(1)} m/s<br>` +
+        `<span class="k">tilt</span>${a.tilt.toFixed(1)}&deg;<br><span class="k">throttle</span>${(100 * s.thr).toFixed(0)}%<div class="bar"><i style="width:${(100 * s.thr).toFixed(0)}%"></i></div>` +
+        `<span class="k">propellant</span>${fuel.toFixed(0)} kg<br><span class="k">wind</span>${Math.hypot(...(a.wind || [0, 0])).toFixed(1)} m/s`; }
   });
+  if (layout !== 'compare' && $('strip')) {      // broadcast-style telemetry strip
+    const s = lanes[0].state, a = s.a, spd = Math.hypot(...a.vel) * 3.6, alt = Math.max(s.altDeck, 0);
+    $('v-spd').textContent = spd.toFixed(0);
+    if (alt >= 1000) { $('v-alt').textContent = (alt / 1000).toFixed(1); $('u-alt').textContent = 'ALTITUDE KM'; }
+    else { $('v-alt').textContent = alt.toFixed(0); $('u-alt').textContent = 'ALTITUDE M'; }
+    const C = 2 * Math.PI * 50;
+    $('g-spd').style.strokeDasharray = `${C * Math.min(spd / 1100, 1)} ${C}`;
+    $('g-alt').style.strokeDasharray = `${C * Math.min(alt / 3600, 1)} ${C}`;
+    $('tl-fill').style.width = (100 * Math.min(tPlay / lanes[0].tEnd, 1)).toFixed(1) + '%';
+    const tt = Math.max(0, Math.floor(Math.min(tPlay, lanes[0].tEnd))); $('clock').textContent = `T+ 00:${String(Math.floor(tt / 60)).padStart(2, '0')}:${String(tt % 60).padStart(2, '0')}`;
+    $('thr').textContent = `THROTTLE ${(100 * s.thr).toFixed(0)}%`;
+  }
   requestAnimationFrame(tick);
 }
 buildScenarioUI(); setup(); requestAnimationFrame(tick);
