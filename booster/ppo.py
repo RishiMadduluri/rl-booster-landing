@@ -1,4 +1,5 @@
-"""PPO for the batched booster env (PyTorch, CPU or CUDA).
+"""PPO for the batched booster env (PyTorch, CPU or CUDA), with action chunking, a gains mode,
+behaviour-cloning warm start and a reverse curriculum.
 
 Two modes:
   flat     : the policy outputs the whole 7-D action
@@ -22,15 +23,16 @@ from .controllers import CascadeController
 @dataclass
 class PPOConfig:
     task: str = "drop"
-    mode: str = "residual"        # "flat" or "residual"
+    mode: str = "residual"        # "flat", "residual" (base + beta*pi) or "gains" (pi sets the cascade's knobs)
     beta: float = 0.5             # residual scale
+    chunk: int = 1                # action chunking: one decision = `chunk` control steps (0.05 s each)
     n_envs: int = 256
-    n_steps: int = 64             # rollout length per env (x 0.05 s)
+    n_steps: int = 64             # decisions per env per rollout
     total_steps: int = 5_000_000  # env control steps
     epochs: int = 5
     minibatches: int = 8
     lr: float = 3e-4
-    gamma: float = 0.99
+    gamma: float = 0.99           # per control step; per decision it is gamma**chunk
     lam: float = 0.95
     clip: float = 0.2
     ent_coef: float = 0.0
@@ -44,6 +46,10 @@ class PPOConfig:
     log_every: int = 5
     init_from: str = ""           # warm-start checkpoint (curriculum)
     resume: bool = True           # continue from out/state.pt if it exists (preemptible clusters)
+    bc_episodes: int = 0          # behaviour-cloning warm start from the cascade (flat mode), with DAgger rounds
+    bc_rounds: int = 2
+    curriculum: bool = False      # reverse curriculum: start close to the deck, widen as success climbs
+    curriculum_start: float = 0.15
 
 
 class RunningMeanStd:
@@ -92,35 +98,68 @@ class ActorCritic(nn.Module):
         return self.v(x).squeeze(-1)
 
 
+# knobs the "gains" policy sets on the cascade, (low, high, shape-in-the-controller)
+GAIN_KNOBS = {"brake_frac": (0.55, 0.88, 1), "ign_frac": (0.62, 0.92, 1), "tilt_per_m": (0.03, 0.22, 1),
+              "tail_margin": (0.6, 3.0, 1), "h_null": (40.0, 220.0, 1), "lat_div": (2.0, 7.0, 1),
+              "tau_v": (0.8, 3.5, 2), "a_lat_brake": (0.2, 1.6, 2)}
+
+
 class Agent:
-    """Policy + normaliser + (optional) residual base. Callable as act_fn(env) for evaluation."""
+    """Policy + normaliser + optional base controller. Callable as act_fn(env) for evaluation
+    (it keeps its own chunk counter, so evaluation episodes must start together, as run_episodes does)."""
 
     def __init__(self, cfg: PPOConfig, env: BoosterEnv):
         self.cfg = cfg
         self.device = env.device
-        self.base = CascadeController(env.veh, env.world) if cfg.mode == "residual" else None
-        extra = env.act_dim if self.base else 0      # residual policy also sees the base action
-        self.net = ActorCritic(env.obs_dim, env.act_dim, cfg.hidden, cfg.init_log_std, extra).to(self.device)
+        self.K = max(1, cfg.chunk)
+        self.base = CascadeController(env.veh, env.world) if cfg.mode in ("residual", "gains") else None
+        extra = env.act_dim if cfg.mode == "residual" else 0      # residual policy also sees the base action
+        out = len(GAIN_KNOBS) if cfg.mode == "gains" else env.act_dim * self.K
+        self.out_dim = out
+        self.net = ActorCritic(env.obs_dim, out, cfg.hidden, cfg.init_log_std, extra).to(self.device)
         self.rms = RunningMeanStd(env.obs_dim + extra, self.device)
+        self._raw, self._k = None, 0
+        self.act_dim = env.act_dim
 
     def features(self, env, obs):
-        if self.base is None:
+        if self.cfg.mode != "residual":
             return obs, None
         a_base = self.base(env.state())
         return torch.cat([obs, a_base], -1), a_base
 
-    def to_env_action(self, raw, a_base):
-        if self.base is None:
-            return raw.clamp(-1, 1)
-        return (a_base + self.cfg.beta * raw.clamp(-1, 1)).clamp(-1, 1)
+    def set_gains(self, raw):
+        u = (raw.clamp(-1, 1) + 1) / 2
+        for i, (k, (lo, hi, dim)) in enumerate(GAIN_KNOBS.items()):
+            v = lo + (hi - lo) * u[:, i]
+            setattr(self.base, k, v.unsqueeze(-1) if dim == 2 else v)
+
+    def env_action(self, env, raw, j, a_base=None):
+        """Action for sub-step j of the current chunk."""
+        m = self.cfg.mode
+        if m == "gains":
+            if j == 0:
+                self.set_gains(raw)
+            return self.base(env.state())
+        a = raw.view(raw.shape[0], self.K, self.act_dim)[:, j]
+        if m == "flat":
+            return a.clamp(-1, 1)
+        if a_base is None:
+            a_base = self.base(env.state())
+        return (a_base + self.cfg.beta * a.clamp(-1, 1)).clamp(-1, 1)
 
     @torch.no_grad()
     def __call__(self, env, deterministic=True):
-        x, a_base = self.features(env, env.observe())
-        x = self.rms.norm(x.float())       # the MuJoCo backend runs in float64
-        d = self.net.dist(x)
-        raw = d.mean if deterministic else d.sample()
-        return self.to_env_action(raw.to(env.dtype), a_base)
+        if self._raw is None or self._k % self.K == 0 or self._raw.shape[0] != env.n:
+            x, _ = self.features(env, env.observe())
+            d = self.net.dist(self.rms.norm(x.float()))           # the MuJoCo backend runs in float64
+            self._raw = (d.mean if deterministic else d.sample()).to(env.dtype)
+            self._k = 0
+        a = self.env_action(env, self._raw, self._k)
+        self._k += 1
+        return a
+
+    def reset_chunk(self):
+        self._raw, self._k = None, 0
 
     def save(self, path):
         torch.save({"net": self.net.state_dict(), "rms": self.rms.state_dict(), "cfg": asdict(self.cfg)}, path)
@@ -130,23 +169,64 @@ class Agent:
         self.net.load_state_dict(ck["net"]); self.rms.load_state_dict(ck["rms"])
 
 
+def bc_pretrain(agent: Agent, env: BoosterEnv, cfg: PPOConfig):
+    """Demo-seeded RL: clone the cascade (flat mode), then DAgger rounds where the student flies and the
+    cascade labels the states it visits. Only the actor mean and the obs normaliser are trained."""
+    teacher = CascadeController(env.veh, env.world)
+    X, Y = [], []
+    opt = torch.optim.Adam(agent.net.pi.parameters(), lr=1e-3)
+    for rnd in range(cfg.bc_rounds + 1):
+        obs = env.reset(); n_ep = 0
+        while n_ep < cfg.bc_episodes:
+            a_t = teacher(env.state())
+            X.append(obs.clone()); Y.append(a_t.repeat(1, agent.K))
+            agent.rms.update(obs)
+            if rnd == 0:
+                a = a_t
+            else:
+                with torch.no_grad():
+                    a = agent.net.pi(agent.rms.norm(obs))[:, :env.act_dim].clamp(-1, 1)
+            obs, _, done, _ = env.step(a)
+            n_ep += int(done.sum())
+        Xa, Ya = torch.cat(X), torch.cat(Y)
+        for it in range(1500):
+            idx = torch.randint(0, Xa.shape[0], (4096,), device=Xa.device)
+            loss = (agent.net.pi(agent.rms.norm(Xa[idx])) - Ya[idx]).pow(2).mean()
+            opt.zero_grad(); loss.backward(); opt.step()
+        print(json.dumps({"bc_round": rnd, "samples": int(Xa.shape[0]), "loss": float(loss)}), flush=True)
+
+
 def train(cfg: PPOConfig):
+    from dataclasses import replace as dc_replace
+    from .params import get_task
     torch.manual_seed(cfg.seed)
     os.makedirs(cfg.out, exist_ok=True)
-    env = BoosterEnv(cfg.n_envs, cfg.task, device=cfg.device, seed=cfg.seed)
+    base_task = get_task(cfg.task)
+    env = BoosterEnv(cfg.n_envs, base_task, device=cfg.device, seed=cfg.seed)
     agent = Agent(cfg, env)
     if cfg.init_from:
         agent.load(cfg.init_from)
+    level = cfg.curriculum_start if cfg.curriculum else 1.0
+
+    def apply_level(c):
+        lo, hi = base_task.alt; vlo, vhi = base_task.vz; sq = math.sqrt(c)
+        env.task = dc_replace(base_task, alt=(lo * c, hi * c), vz=(vlo * sq, vhi * sq),
+                              horiz_offset=base_task.horiz_offset * c, horiz_vel=base_task.horiz_vel * sq)
+    if cfg.curriculum:
+        apply_level(level)
     net, rms = agent.net, agent.rms
+    N, T, dev, K = cfg.n_envs, cfg.n_steps, env.device, agent.K
+    if cfg.bc_episodes and not cfg.init_from and cfg.mode == "flat":
+        bc_pretrain(agent, env, cfg)
     opt = torch.optim.Adam(net.parameters(), lr=cfg.lr, eps=1e-5)
-    N, T, dev = cfg.n_envs, cfg.n_steps, env.device
     fdim = rms.mean.shape[0]
     buf = {k: torch.zeros(T, N, *s, device=dev) for k, s in
-           [("x", (fdim,)), ("raw", (env.act_dim,)), ("logp", ()), ("rew", ()), ("done", ()), ("val", ()), ("base", (env.act_dim,))]}
+           [("x", (fdim,)), ("raw", (agent.out_dim,)), ("logp", ()), ("rew", ()), ("done", ()), ("val", ())]}
     ret_rms = RunningMeanStd((), dev)
     ret_acc = torch.zeros(N, device=dev)
+    gK = cfg.gamma ** K
     obs = env.reset()
-    n_updates = cfg.total_steps // (N * T)
+    n_updates = cfg.total_steps // (N * T * K)
     log = []
     start = 1
     state_path = os.path.join(cfg.out, "state.pt")
@@ -154,9 +234,11 @@ def train(cfg: PPOConfig):
         st = torch.load(state_path, map_location=dev, weights_only=False)
         net.load_state_dict(st["net"]); opt.load_state_dict(st["opt"]); rms.load_state_dict(st["rms"])
         ret_rms.load_state_dict(st["ret_rms"]); log = st["log"]; start = st["update"] + 1
+        level = st.get("level", level)
+        if cfg.curriculum:
+            apply_level(level)
         print(f"resumed from update {st['update']}", flush=True)
-    ep_codes, ep_ret = [], torch.zeros(N, device=dev)
-    ep_returns = []
+    ep_codes, ep_ret, ep_returns = [], torch.zeros(N, device=dev), []
     t0 = time.time()
     for upd in range(start, n_updates + 1):
         frac = 1.0 - (upd - 1) / n_updates
@@ -172,18 +254,25 @@ def train(cfg: PPOConfig):
                 buf["x"][t], buf["raw"][t] = xn, raw
                 buf["logp"][t] = d.log_prob(raw).sum(-1)
                 buf["val"][t] = net.value(xn)
-                obs, rew, done, info = env.step(agent.to_env_action(raw, a_base))
-                # return-based reward scaling
-                ret_acc = ret_acc * cfg.gamma + rew
+                r_sum = torch.zeros(N, device=dev); alive = torch.ones(N, dtype=torch.bool, device=dev)
+                ended = torch.zeros(N, dtype=torch.bool, device=dev)
+                for j in range(K):          # execute the chunk; rewards after an episode ends are dropped
+                    a = agent.env_action(env, raw, j, a_base if j == 0 else None)
+                    obs, rew, done, info = env.step(a)
+                    r_sum += alive.float() * (cfg.gamma ** j) * rew
+                    ep_ret += alive.float() * rew
+                    new_done = done & alive
+                    if new_done.any():
+                        ep_codes += info["code"][new_done].tolist()
+                        ep_returns += ep_ret[new_done].tolist()
+                        ep_ret[new_done] = 0
+                    ended |= new_done
+                    alive &= ~done
+                ret_acc = ret_acc * gK + r_sum
                 ret_rms.update(ret_acc)
-                ret_acc = torch.where(done, torch.zeros_like(ret_acc), ret_acc)
-                buf["rew"][t] = rew / torch.sqrt(ret_rms.var + 1e-8)
-                buf["done"][t] = done.float()
-                ep_ret += rew
-                if done.any():
-                    ep_codes += info["code"][done].tolist()
-                    ep_returns += ep_ret[done].tolist()
-                    ep_ret[done] = 0
+                ret_acc = torch.where(ended, torch.zeros_like(ret_acc), ret_acc)
+                buf["rew"][t] = r_sum / torch.sqrt(ret_rms.var + 1e-8)
+                buf["done"][t] = ended.float()
             x_last, _ = agent.features(env, obs)
             v_last = net.value(rms.norm(x_last))
             adv = torch.zeros(T, N, device=dev)
@@ -191,11 +280,10 @@ def train(cfg: PPOConfig):
             for t in reversed(range(T)):
                 nv = v_last if t == T - 1 else buf["val"][t + 1]
                 nonterm = 1.0 - buf["done"][t]
-                delta = buf["rew"][t] + cfg.gamma * nv * nonterm - buf["val"][t]
-                gae = delta + cfg.gamma * cfg.lam * nonterm * gae
+                delta = buf["rew"][t] + gK * nv * nonterm - buf["val"][t]
+                gae = delta + gK * cfg.lam * nonterm * gae
                 adv[t] = gae
             rets = adv + buf["val"]
-        # PPO update
         B = T * N
         flat = {k: v.reshape(B, *v.shape[2:]) for k, v in buf.items()}
         fadv, fret = adv.reshape(B), rets.reshape(B)
@@ -216,18 +304,21 @@ def train(cfg: PPOConfig):
                 nn.utils.clip_grad_norm_(net.parameters(), cfg.max_grad_norm)
                 opt.step()
         if upd % cfg.log_every == 0 or upd == n_updates:
-            steps = upd * B
+            steps = upd * B * K
             t_el = time.time() - t0
             recent = ep_codes[-1000:]
             succ = sum(c in (LANDED, CAUGHT) for c in recent) / max(len(recent), 1)
-            row = {"update": upd, "steps": steps, "episodes": len(ep_codes), "success_recent": succ,
+            if cfg.curriculum and len(recent) >= 200 and succ > 0.6 and level < 1.0:
+                level = min(1.0, level * 1.35); apply_level(level); ep_codes = []
+            row = {"update": upd, "steps": steps, "episodes": len(ep_returns), "success_recent": succ,
                    "return_recent": sum(ep_returns[-1000:]) / max(len(ep_returns[-1000:]), 1),
-                   "std": net.log_std.exp().mean().item(), "sps": (upd - start + 1) * B / max(t_el, 1e-6)}
+                   "std": net.log_std.exp().mean().item(), "level": level,
+                   "sps": (upd - start + 1) * B * K / max(t_el, 1e-6)}
             log.append(row)
             print(json.dumps(row), flush=True)
             agent.save(os.path.join(cfg.out, "last.pt"))
             torch.save({"net": net.state_dict(), "opt": opt.state_dict(), "rms": rms.state_dict(),
-                        "ret_rms": ret_rms.state_dict(), "log": log, "update": upd}, state_path + ".tmp")
+                        "ret_rms": ret_rms.state_dict(), "log": log, "update": upd, "level": level}, state_path + ".tmp")
             os.replace(state_path + ".tmp", state_path)
     agent.save(os.path.join(cfg.out, "last.pt"))
     with open(os.path.join(cfg.out, "log.json"), "w") as f:

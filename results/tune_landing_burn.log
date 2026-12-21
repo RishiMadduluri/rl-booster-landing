@@ -1,0 +1,8 @@
+default gains: 0.448 on training seeds
+iter 0: best this round 0.609, best so far 0.609
+iter 1: best this round 0.682, best so far 0.682
+iter 2: best this round 0.714, best so far 0.714
+iter 3: best this round 0.703, best so far 0.714
+iter 4: best this round 0.714, best so far 0.714
+landing_burn Cascade (hand-tuned)         success  41.8% [37.6, 46.2]  |vz|  1.39  |vh|  0.44  miss  15.99 m  tilt  1.4  fuel   4517 kg  {'landed': 209, 'touchdown_fail': 291} {'miss': 284, 'vz': 0, 'vh': 122, 'tilt': 0, 'omega': 0, 'tipped': 0}
+landing_burn Cascade (search-tuned)       success  74.4% [70.4, 78.0]  |vz|  1.46  |vh|  0.27  miss   3.36 m  tilt  1.2  fuel   4943 kg  {'landed': 372, 'touchdown_fail': 128} {'miss': 111, 'vz': 0, 'vh': 26, 'tilt': 0, 'omega': 0, 'tipped': 0}

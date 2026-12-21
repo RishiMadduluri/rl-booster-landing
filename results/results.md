@@ -46,3 +46,18 @@
 | Stage | Controller | Success [95% CI] | median vz at contact (m/s) | median vh (m/s) | median miss (m) | fuel on success (kg) | failure causes |
 |---|---|---|---|---|---|---|---|
 | terminal | PPO-residual (terminal) [mujoco] | 96.0% [90.2, 98.4] | 1.20 | 0.18 | 2.87 | 3215 | {'miss': 4, 'vz': 0, 'vh': 0, 'tilt': 0, 'omega': 0, 'tipped': 0} |
+
+### Evaluation 2026-12-21 21:46 (500 held-out episodes each, seed 12345)
+
+| Stage | Controller | Success [95% CI] | median vz at contact (m/s) | median vh (m/s) | median miss (m) | fuel on success (kg) | failure causes |
+|---|---|---|---|---|---|---|---|
+| landing_burn | Cascade [torch] | 41.8% [37.6, 46.2] | 1.39 | 0.44 | 15.99 | 4517 | {'miss': 284, 'vz': 0, 'vh': 122, 'tilt': 0, 'omega': 0, 'tipped': 0} |
+| landing_burn | PPO-gains (landing_burn) [torch] | 43.6% [39.3, 48.0] | 1.26 | 0.54 | 10.44 | 4445 | {'miss': 254, 'vz': 0, 'vh': 147, 'tilt': 0, 'omega': 0, 'tipped': 0} |
+| landing_burn | PPO-residual (landing_burn) [torch] | 40.6% [36.4, 45.0] | 1.37 | 0.56 | 14.43 | 4566 | {'miss': 282, 'vz': 22, 'vh': 149, 'tilt': 10, 'omega': 9, 'tipped': 0} |
+
+### Evaluation 2026-12-21 21:47 (500 held-out episodes each, seed 12345)
+
+| Stage | Controller | Success [95% CI] | median vz at contact (m/s) | median vh (m/s) | median miss (m) | fuel on success (kg) | failure causes |
+|---|---|---|---|---|---|---|---|
+| catch | Cascade [torch] | 9.2% [7.0, 12.1] | 1.02 | 0.18 | 2.64 | 3321 | {'miss': 63, 'vz': 0, 'vh': 5, 'tilt': 0, 'omega': 0, 'tipped': 0} |
+| catch | PPO-residual (catch) [torch] | 10.2% [7.8, 13.2] | 1.57 | 0.14 | 2.65 | 3301 | {'miss': 71, 'vz': 18, 'vh': 19, 'tilt': 0, 'omega': 0, 'tipped': 0} |

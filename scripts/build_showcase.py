@@ -43,6 +43,18 @@ def make_rl(path, env):
     return agent, ck["cfg"]
 
 
+def cascade_for(task, env):
+    """Search-tuned gains (scripts/tune_cascade.py) when they exist for this stage, else the hand-tuned defaults."""
+    path = os.path.join(ROOT, "booster", "tuned_gains.json")
+    if os.path.exists(path):
+        g = json.load(open(path)).get(task)
+        if g:
+            sys.path.insert(0, os.path.join(ROOT, "scripts"))
+            from tune_cascade import make
+            return make(g["params"], env), "Cascade (tuned)"
+    return CascadeController(env.veh, env.world), "Cascade"
+
+
 def controllers_for(task, env, rl_paths, lcvx=True):
     out = [("Cascade", lambda e, c=CascadeController(env.veh, env.world): c(e.state()), None)]
     if lcvx:
@@ -73,7 +85,7 @@ def run_scenarios(args, rl_paths):
             elif cname.startswith("Convex"):
                 lc = LCvxController(env.veh, env.world); fn, hook = (lambda e, c=lc: c(e.state())), lc.reset
             else:
-                c = CascadeController(env.veh, env.world); fn = (lambda e, c=c: c(e.state()))
+                c, cname = cascade_for(task, env); fn = (lambda e, c=c: c(e.state()))
             t0 = time.time()
             res, traj = run_episodes(env, fn, record=args.episodes, reset_hook=hook)
             for i in range(args.episodes):

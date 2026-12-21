@@ -60,3 +60,15 @@ python scripts/mujoco_view.py --task catch
 - Preemption: `--requeue` plus automatic resume from `runs/<name>/state.pt`. Don't delete state.pt while a job is queued.
 - Results go back through git: branch `hpc3-results`, with results/, showcase/ and small `last.pt` files. Never commit `state.pt` (optimizer state, large).
 - First prompt for the session: `hpc3/FIRST_PROMPT.md`.
+
+## Videos
+- Pipeline: `scripts/export_traj.py` flies a controller in MuJoCo and writes per-episode JSON (20 Hz frames + events) to `video/traj/`; `scripts/make_video.py` renders camera ranges with Blender (`video/blender_scene.py`, EEVEE, run under `xvfb-run` on headless Linux), draws the webcast overlay with PIL and encodes with ffmpeg.
+- Sim frame is ENU with z up and Blender is z up too: copy positions and (w,x,y,z) quaternions straight across.
+- Cameras: `tracker`, `onboard_top`, `onboard_engine`, `chase`, `deck`, `tower`, `arm`. Edit the broadcast cut in `broadcast_edl()`; pass `--edl "cam:t0:t1,..."` for a custom one.
+- No logos, names or markings of any real company in the scene or overlay.
+- On HPC3, Blender is not a module: download the Linux tarball from blender.org into $HOME and render on a GPU node with `--engine CYCLES` or EEVEE; split long cuts across array tasks with `--edl`.
+
+## RL lessons so far
+- Cross-entropy search over the cascade's ~14 gains beat every PPO variant on landing_burn (74.4% vs ~42%). Start RL from `booster/tuned_gains.json`.
+- BC + DAgger gets a flat policy to ~29% on terminal, and plain PPO fine-tuning then destroys it: add a BC or KL term to the teacher before trying again.
+- Action chunking (`--chunk K`) makes each decision span K steps with gamma**K; use it with `--mode gains`.

@@ -5,3 +5,4 @@ runs/**/state.pt
 runs/**/state.pt.tmp
 *.mp4
 .venv/
+video/out/

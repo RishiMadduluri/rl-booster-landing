@@ -7,6 +7,20 @@ A Falcon 9-class first stage on its landing burn, in 6 degrees of freedom: one M
 
 Baselines are the classical stack: a cascaded controller (hoverslam ignition, braking profile, lateral divert, attitude allocation to gimbal, fins and RCS) and **lossless-convexification guidance** (cvxpy + CLARABEL, the CVXGEN-style convex method SpaceX says it flies), against **PPO** and **residual PPO**. How SpaceX does it, with sources: [RESEARCH.md](RESEARCH.md). Milestones and paste-ready Claude Code prompts: [PLAN.md](PLAN.md). Repo rules for Claude Code: [CLAUDE.md](CLAUDE.md).
 
+## Videos (`video/`)
+Rendered MP4s of real flights from the MuJoCo backend, shot like a landing webcast (no logos or branding of any real company):
+- **Broadcast cut**: long-lens tracking camera for the engine start, the onboard camera on the interstage looking down past a grid fin at the plume and the drone ship, a chase camera, the engine-bay camera as the legs swing out, and the deck camera for touchdown.
+- **Full onboard** and **full chase** views of the same landing, and a **tower catch** cut (tracking, onboard, chase, tower-base and arm cameras).
+- Overlay like a webcast: booster speed in km/h and altitude at left, a curved timeline that scrolls with the T+ clock and marks LANDING BURN, LEGS DEPLOY and TOUCHDOWN, and throttle at right.
+
+```bash
+python scripts/export_traj.py --task landing_burn --controller tuned --n 8 --out video/traj   # fly it in MuJoCo, save trajectories
+python scripts/make_video.py --traj video/traj/landing_burn_Cascade_tuned_03.json --cut broadcast --out video/out/landing_broadcast.mp4
+python scripts/make_video.py --traj ... --cut onboard_top --out video/out/landing_onboard.mp4    # any one camera, whole flight
+bash video/render_all.sh                                                                         # all three landing videos
+```
+Needs Blender 4.x (`blender` on PATH; on a headless Linux box run under `xvfb-run`, which the script does) and ffmpeg. The scene (`video/blender_scene.py`) builds the stage with lattice grid fins, folding legs, a gimballed engine and an emissive plume that lights and splashes across the deck, a drone ship or a lattice tower with arms, a physical sky and sea. EEVEE renders 720p at about 10 s a frame per CPU worker; a GPU renders it in real time-ish. The MP4s are not committed (`.gitignore`); render them, or grab them from the release.
+
 ## Run it today (Windows, RTX 2070 Super)
 ```powershell
 python -m venv .venv; .venv\Scripts\activate
@@ -55,15 +69,32 @@ Landing counts when the lowest foot touches within 10 m of the pad centre (Black
 | landing_burn | Cascade | PyTorch | 41.8% [37.6, 46.2] | 500 |
 | landing_burn | Cascade | MuJoCo | 47.0% [37.5, 56.7]; 13% tip over after contact | 100 |
 | landing_burn | Residual PPO on cascade (6M steps) | PyTorch | 39.6% [35.4, 44.0] | 500 |
+| landing_burn | Residual PPO, β 0.5, second seed (6M steps) | PyTorch | 40.6% [36.4, 45.0] | 500 |
+| landing_burn | PPO picks cascade gains, action chunks of 20 steps (4M steps) | PyTorch | 43.6% [39.3, 48.0] | 500 |
+| landing_burn | **Cascade with gains found by cross-entropy search** | PyTorch | **74.4% [70.4, 78.0]** | 500 |
 | landing_burn_dr | Cascade | PyTorch | 30.4% [26.5, 34.6] | 500 |
 | catch | Cascade | PyTorch | 9.2% [7.0, 12.1] | 500 |
+| catch | Cascade | MuJoCo | 4 of 48 caught (8%) | 48 |
+| catch | Residual PPO on cascade (6M steps) | PyTorch | 10.2% [7.8, 13.2] | 500 |
 
 What it says: the classical stack is strong on the short stages and falls apart where the problem gets real (ignition timing, a big divert, randomisation, a 1 m catch window), which is exactly where learning has room. A few million CPU steps of residual PPO gives no significant gain yet, and flat PPO from scratch gets nothing, matching Kumar & Dubey's 0%. The real RL runs are 1e8+ steps per stage on a GPU (PLAN.md M3-M7). The MuJoCo backend already shows the grader gap: on the full burn, 13 of 100 episodes ended with the stage tipping over after its legs touched, which a single-instant touchdown check cannot see. Full tables with failure breakdowns: [results/results.md](results/results.md).
+
+### RL ideas tried on the hard stages (all CPU, a few million steps)
+| Idea | Where | Held-out result | Verdict |
+|---|---|---|---|
+| Flat PPO from scratch | drop | 0% | the stage is too unstable to find a landing by chance |
+| Behaviour cloning from the cascade + 2 rounds of DAgger, then PPO | terminal | 29% right after cloning, then PPO drove it to 0% within 2M steps | cloning works; plain PPO fine-tuning forgets it (needs a KL or BC loss to the teacher) |
+| Residual PPO (base cascade + β·policy) | terminal, landing_burn, catch | 91.6% vs 90.0%; 39.6-40.6% vs 41.8%; 10.2% vs 9.2% | no significant change at this budget; transfers to MuJoCo unchanged |
+| PPO that sets the cascade's gains, one decision per 20-step chunk (0.2 s) | landing_burn | 43.6% vs 41.8% | small gain in miss distance (10.4 vs 16.0 m median), inside the CI |
+| Black-box search over the same gains (cross-entropy method, training seeds only) | landing_burn | **74.4%** vs 41.8% | the clear win: the hard part is a dozen well-chosen numbers |
+
+The search result says where RL should start: from the tuned cascade, with action chunks, and with the policy adapting those gains per episode to wind and mass (`--mode gains` already does this). PLAN.md has the GPU-scale versions.
 
 ## Layout
 ```
 booster/  params.py  env.py  mujoco_env.py  controllers.py  ppo.py  evaluate.py  viewer_template.html  showcase_template.html
-scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py  build_showcase.py  tune_cascade.py  fuel_gap.py
+scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py  build_showcase.py  tune_cascade.py  fuel_gap.py  export_traj.py  make_video.py
+video/    blender_scene.py  render_all.sh  render_catch.sh  traj/ (flown trajectories)
 tests/    test_physics.py  test_mujoco.py
 hpc3/     setup.sh  train.slurm  sweep.sh  curriculum.sh  apptainer.slurm  FIRST_PROMPT.md
 cloud/    runpod.md
