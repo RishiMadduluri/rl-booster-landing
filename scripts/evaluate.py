@@ -35,7 +35,7 @@ for task in a.tasks.split(","):
         if kind == "ck":
             ck = torch.load(name, map_location=a.device, weights_only=False)
             agent = Agent(PPOConfig(**{**ck["cfg"], "device": a.device}), env); agent.load(name)
-            fn, label = (lambda e: agent(e)), f"PPO-{ck['cfg']['mode']} ({ck['cfg']['task']})"
+            fn, label = (lambda e: agent(e)), f"PPO-{ck['cfg']['mode']} s{ck['cfg']['seed']} ({ck['cfg']['task']})"
         elif name == "lcvx":
             c = LCvxController(env.veh, env.world); fn, hook, label = (lambda e: c(e.state())), c.reset, "LCvx + cascade"
         else:

@@ -107,10 +107,7 @@ class CascadeController:
         vz_ref = -torch.sqrt(v2)
         a_loc = torch.where(in_tail, a_tail, a_b)
         # ignition: will we be on (or past) the braking profile when thrust is up?
-        a_i = (self.ign_frac * veh.thrust_max / m - g).clamp_min(1.0)
-        lag = veh.ignition_delay + 2 * veh.throttle_tau
-        h_ign = (h + v[:, 2] * lag).clamp_min(0.0)
-        ignite = (-v[:, 2]) >= torch.sqrt(self.v_td ** 2 + 2 * a_i * h_ign)
+        ignite = self.ignition(h, v[:, 2], m, self.ign_frac)
         # vertical: follow the profile with feed-forward
         ff = a_loc * (v[:, 2] / vz_ref.clamp(max=-0.5)).clamp(0, 2)
         az = g + ff + self.kv * (vz_ref - v[:, 2])
@@ -141,6 +138,20 @@ class CascadeController:
         aT = self.shape(torch.cat([ah, az.unsqueeze(-1)], -1), h, m)
         return aT, ignite
 
+    def ignition(self, h, vz, m, ign_frac):
+        """True once we are on (or past) the braking profile at ign_frac thrust, allowing for spool-up."""
+        veh = self.veh
+        a_i = (ign_frac * veh.thrust_max / m - self.world.g).clamp_min(1.0)
+        lag = veh.ignition_delay + 2 * veh.throttle_tau
+        return (-vz) >= torch.sqrt(self.v_td ** 2 + 2 * a_i * (h + vz * lag).clamp_min(0.0))
+
+    def foot_height(self, s):
+        """Height of the lowest foot above the target plane."""
+        R = s["R"]
+        sin_tilt = torch.sqrt(R[:, 2, 0] ** 2 + R[:, 2, 1] ** 2)
+        drop = self.veh.l_bottom * (1 - R[:, 2, 2]) + 0.5 * self.veh.leg_span * sin_tilt
+        return (s["pos"][:, 2] - s["target"][:, 2] - drop + self.aim_below).clamp_min(0.0)
+
     def shape(self, aT, h, m):
         """Make a thrust-acceleration request flyable."""
         veh = self.veh
@@ -157,7 +168,7 @@ class CascadeController:
         ah = ah * torch.where(ah_n > cap.unsqueeze(-1), cap.unsqueeze(-1) / ah_n.clamp_min(1e-9), torch.ones_like(ah_n))
         return torch.cat([ah, az.unsqueeze(-1)], -1)
 
-    def act_from_thrust(self, s, aT, ignite):
+    def act_from_thrust(self, s, aT, ignite, coast_tilt=None):
         veh = self.veh
         m = s["mass"]
         # thrust along the body axis: size it so the vertical part is right at the current tilt
@@ -183,6 +194,9 @@ class CascadeController:
             ahat = a_des / an.clamp_min(1e-6).unsqueeze(-1)
             tilt_dir = coast_dir - (sin_a / torch.sqrt(1 - sin_a ** 2)).unsqueeze(-1) * ahat
             coast_dir = tilt_dir / tilt_dir.norm(dim=-1, keepdim=True)
+        if coast_tilt is not None:      # learned glide: lean the nose away from where we want to go
+            d = coast_dir - torch.cat([coast_tilt, torch.zeros_like(coast_tilt[:, :1])], -1)
+            coast_dir = d / d.norm(dim=-1, keepdim=True)
         lit = s["lit"] | (s["ignite_timer"] >= 0)
         # during the ignition delay, start turning toward the burn direction
         z_des = torch.where(lit.unsqueeze(-1), z_des, coast_dir)
