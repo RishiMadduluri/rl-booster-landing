@@ -72,3 +72,6 @@ python scripts/mujoco_view.py --task catch
 - Cross-entropy search over the cascade's ~14 gains beat every PPO variant on landing_burn (74.4% vs ~42%). Start RL from `booster/tuned_gains.json`.
 - BC + DAgger gets a flat policy to ~29% on terminal, and plain PPO fine-tuning then destroys it: add a BC or KL term to the teacher before trying again.
 - Action chunking (`--chunk K`) makes each decision span K steps with gamma**K; use it with `--mode gains`.
+- Reward horizon check (`scripts/diagnose_rl.py`, results/diagnose_rl.json): at 20 Hz control with gamma 0.99 the last step of a ~30 s landing burn keeps 0.2-0.5% of its weight, and the discounted return from t=0 ranks the search-tuned cascade (74.4% success) slightly BELOW the hand-tuned one (41.8%): 3.87 vs 3.95. At gamma 0.999 it ranks them correctly (49.5 vs 36.4). Use `--gamma 0.999` on landing_burn and catch.
+- Residual expressibility: carrying the tuned-minus-hand-tuned action difference through the residual interface gives 52% with beta 0.5 (clipped on 75% of steps) and 72% with beta 1.0. The earlier residual runs used beta 0.5, so they could not even represent the fix. Use beta 1.0 or build the residual on the tuned cascade.
+- Coordination: an HPC3 session trains RL on top of the tuned cascade. Pull before starting a run and log each run in results/ so the work isn't duplicated.

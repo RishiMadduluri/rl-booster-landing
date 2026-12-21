@@ -1,0 +1,57 @@
+{
+ "task": "landing_burn",
+ "episodes": 500,
+ "seed": 12345,
+ "rows": {
+  "cascade (hand-tuned)": {
+   "success": 0.4180000126361847,
+   "ret": 55.83177402546222,
+   "steps_median": 528.0,
+   "last_reward_mean": 41.070885204352436,
+   "disc_0.99": 3.9458568092509303,
+   "weight_of_last_step_0.99": 0.00495889550074935,
+   "disc_0.995": 9.307666008415088,
+   "weight_of_last_step_0.995": 0.07089044898748398,
+   "disc_0.999": 36.363394526505516,
+   "weight_of_last_step_0.999": 0.5896315574645996
+  },
+  "cascade (search-tuned)": {
+   "success": 0.7440000176429749,
+   "ret": 83.41169032081578,
+   "steps_median": 607.0,
+   "last_reward_mean": 69.22685206890107,
+   "disc_0.99": 3.8738741522270694,
+   "weight_of_last_step_0.99": 0.0022416389547288418,
+   "disc_0.995": 9.60956983394491,
+   "weight_of_last_step_0.995": 0.047710202634334564,
+   "disc_0.999": 49.4680743175118,
+   "weight_of_last_step_0.999": 0.5448221564292908
+  },
+  "residual beta=0.5 carrying the tuned fix": {
+   "success": 0.5239999890327454,
+   "ret": 65.10298216956225,
+   "steps_median": 553.0,
+   "last_reward_mean": 50.883376744136214,
+   "disc_0.99": 3.9326644142650236,
+   "weight_of_last_step_0.99": 0.003857135772705078,
+   "disc_0.995": 9.465883919379918,
+   "weight_of_last_step_0.995": 0.06254100054502487,
+   "disc_0.999": 40.94487519961949,
+   "weight_of_last_step_0.999": 0.5750665068626404,
+   "residual_clip_frac": 0.7470839507558183
+  },
+  "residual beta=1.0 carrying the tuned fix": {
+   "success": 0.722000002861023,
+   "ret": 81.92330737894575,
+   "steps_median": 599.0,
+   "last_reward_mean": 67.86515595765412,
+   "disc_0.99": 3.8946319136705663,
+   "weight_of_last_step_0.99": 0.002429316285997629,
+   "disc_0.995": 9.664699966914172,
+   "weight_of_last_step_0.995": 0.0496622771024704,
+   "disc_0.999": 48.93755975268524,
+   "weight_of_last_step_0.999": 0.5492003560066223,
+   "residual_clip_frac": 0.3987217520044604
+  }
+ }
+}
