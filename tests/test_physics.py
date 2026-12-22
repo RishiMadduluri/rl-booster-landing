@@ -178,8 +178,8 @@ def test_estimator_beats_raw_sensors():
     assert torch.stack(fil).mean() < 0.6 * torch.stack(raw).mean()
 
 
-@pytest.mark.parametrize("aero", [False, True])
-def test_sched_zero_action_is_the_tuned_cascade(aero):
+@pytest.mark.parametrize("aero,wide", [(False, False), (True, False), (False, True)])
+def test_sched_zero_action_is_the_tuned_cascade(aero, wide):
     import json, os
     from booster.controllers import cascade_from_gains
     from booster.estimator import StateEstimator
@@ -187,7 +187,7 @@ def test_sched_zero_action_is_the_tuned_cascade(aero):
     g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains.json")))["landing_burn_sensed"]["params"]
     g = {**g, "aero": 1.0} if aero else g
     env = BoosterEnv(16, "landing_burn_sensed", seed=5)
-    ag = Agent(PPOConfig(mode="sched", estimator=True, wind=aero, gains=json.dumps(g)), env)
+    ag = Agent(PPOConfig(mode="sched", estimator=True, wind=aero, wide=wide, gains=json.dumps(g)), env)
     c, est = cascade_from_gains(g, env.veh, env.world), StateEstimator(env, wind=aero)
     for t in range(200):
         a = c(est(env.state()))

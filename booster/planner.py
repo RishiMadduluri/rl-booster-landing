@@ -5,6 +5,9 @@ simulated flights. In flight the planner scores a few hundred candidate settings
 one, so it re-plans as it learns more about the wind. This is rollout policy iteration: each round flies the current
 planner up to a random moment, switches to perturbed settings, records whether it lands, and refits Q.
 Everything it sees comes from the Kalman filter; nothing privileged. Zero settings = the tuned cascade.
+
+Status (2026-12-21): a negative result, kept for the record. From a 65% start on landing_burn_sensed it settled at 57-59%
+(3 seeds with search, 1 with the Actor), and on burn_catch it only returned to its 86% start. PPO (mode "sched") did better.
 """
 from __future__ import annotations
 import json, math, os, time
@@ -35,10 +38,23 @@ class Q(nn.Module):
         return self.net(x).squeeze(-1)
 
 
+class Actor(nn.Module):
+    """Proposes settings directly (trained to maximise Q), so a decision costs one forward pass instead of a search."""
+
+    def __init__(self, hidden=256):
+        super().__init__()
+        self.net = nn.Sequential(nn.Linear(N_FEAT, hidden), nn.SiLU(), nn.Linear(hidden, hidden), nn.SiLU(), nn.Linear(hidden, K))
+        nn.init.zeros_(self.net[-1].weight); nn.init.zeros_(self.net[-1].bias)
+
+    def forward(self, f):
+        return torch.tanh(self.net(f))
+
+
 class Planner:
     """Callable as act_fn(env). u holds the settings each environment is flying (aim shift in world axes)."""
 
-    def __init__(self, env, gains, nets=None, every=10, cands=192, margin=0.01, kappa=0.5, seed=0):
+    def __init__(self, env, gains, nets=None, every=10, cands=192, margin=0.01, kappa=0.5, seed=0, actor=None):
+        self.actor = actor
         self.env, self.nets, self.every, self.cands, self.margin, self.kappa = env, nets, every, cands, margin, kappa
         self.base, self.fly = (cascade_from_gains(gains, env.veh, env.world) for _ in range(2))
         self.est, self.gen = StateEstimator(env), torch.Generator(device=env.device)
@@ -97,6 +113,9 @@ class Planner:
         n, m = f.shape[0], self.cands
         cur = self.canon(self.u, fr); best, val = cur, self.q(f, cur)
         val = val + self.margin                                        # change only for a real improvement
+        if self.actor is not None:
+            c = self.actor(f); q = self.q(f, c)
+            return self.world(torch.where((q > val).unsqueeze(-1), c, best), fr)
         for stage, sd in ((0, 0.5), (1, 0.2), (2, 0.08)):
             c = best.unsqueeze(1) + sd * self.randn(n, m // 3, K)
             if stage == 0:
@@ -133,9 +152,9 @@ class Planner:
 
 
 @torch.no_grad()
-def collect(env, gains, nets, seed, t_switch=14.0, narrow=0.5):
+def collect(env, gains, nets, seed, t_switch=14.0, narrow=0.5, actor=None):
     """One batch of flights: fly the current planner, switch once to perturbed settings, keep them, record the outcome."""
-    P = Planner(env, gains, nets, cands=96, margin=0.0, seed=seed); env.reset(); env.abort_climb = True
+    P = Planner(env, gains, nets, cands=96, margin=0.0, seed=seed, actor=actor); env.reset(); env.abort_climb = True
     n, dev = env.n, env.device
     ks = (P.rand(n) * t_switch / env.ctrl_dt / 10).long() * 10; ks = torch.where(P.rand(n) < 0.3, torch.zeros_like(ks), ks)
     F, U, M = [], [], []
@@ -173,14 +192,29 @@ def fit(nets, data, steps, bs=16384, lr=1e-3, seed=0):
     return out
 
 
-def save(path, nets, gains, task, info):
-    torch.save(dict(kind="planner", nets=[n.state_dict() for n in nets], gains=gains, task=task, info=info), path)
+def fit_actor(actor, nets, F, steps, bs=16384, lr=5e-4, kappa=0.5, stay=0.02):
+    """Climb the pessimistic ensemble value (mean minus kappa std of the logits); `stay` pulls gently to the tuned gains."""
+    for n in nets: n.requires_grad_(False)
+    opt = torch.optim.Adam(actor.parameters(), lr=lr); tot = 0.0
+    for t in range(steps):
+        f = F[torch.randint(0, F.shape[0], (bs,), device=F.device)]; u = actor(f)
+        z = torch.stack([torch.sigmoid(n(torch.cat([f, u], -1))) for n in nets])
+        loss = -(z.mean(0) - kappa * z.std(0)).mean() + stay * (u ** 2).mean()
+        opt.zero_grad(set_to_none=True); loss.backward(); opt.step(); tot = loss.detach()
+    for n in nets: n.requires_grad_(True)
+    return round(-tot.item(), 4)
+
+
+def save(path, nets, gains, task, info, actor=None):
+    torch.save(dict(actor=actor.state_dict() if actor is not None else None, kind="planner", nets=[n.state_dict() for n in nets], gains=gains, task=task, info=info), path)
 
 
 def load(path, env, **kw):
     ck = torch.load(path, map_location=env.device, weights_only=False); nets = []
     for sd in ck["nets"]:
         q = Q().to(env.device); q.load_state_dict(sd); nets.append(q)
+    if ck.get("actor") is not None:
+        kw["actor"] = Actor().to(env.device); kw["actor"].load_state_dict(ck["actor"])
     return Planner(env, ck["gains"], nets, **kw)
 
 

@@ -57,6 +57,7 @@ class PPOConfig:
     gains: str = ""               # guided: JSON of tuned cascade gains for the base (kept in the checkpoint)
     std_floor: float = 0.0        # guided: keep exploration above this fraction of its initial std
     chunk: int = 20               # sched: control steps per decision (20 = 1 s)
+    wide: bool = False            # sched: more settings and larger ranges (SCHED_WIDE)
     guide_std: float = 1.0        # guided: multiplies the initial exploration std
     shaping: float = 1.0          # weight of the potential-based shaping reward
     critic_warmup: int = 0        # updates that train only the critic, so a good base is not wrecked by a blind critic
@@ -119,6 +120,8 @@ GUIDE_LOG_STD = (-2.3, -1.5, -1.5, -2.5)
 SCHED = (("kv", 0.5), ("tau_v", 0.5), ("tau_hold", 0.7), ("h_null", 0.7), ("a_lat_brake", 0.5), ("tail_margin", 0.6),
          ("brake_frac", 0.25), ("tilt_per_m", 0.5))
 SCHED_AERO = SCHED + (("tilt_max", 0.5), ("vh_max", 0.5))     # airflow-aware base: also how far to lean and how fast to divert
+SCHED_WIDE = (("kv", 0.6), ("tau_v", 0.7), ("tau_hold", 0.9), ("h_null", 0.9), ("a_lat_brake", 0.9), ("tail_margin", 0.8), ("tilt_max", 0.6),
+              ("vh_max", 0.7), ("lat_div", 0.6), ("glide_aoa_max", 1.5), ("brake_frac", 0.4), ("tilt_per_m", 0.8))
 N_SCHED = len(SCHED) + 4               # + ignition point (0.15), wind correction (0.6), lateral push x and y (0.8 m/s^2)
 SCHED_LOG_STD = -1.4
 TAUS = (0.3, 1.0, 3.0)                 # s, filter time constants for the guided features
@@ -142,7 +145,7 @@ class Agent:
         self.cfg = cfg
         self.device = env.device
         self.sched = cfg.mode == "sched"
-        self.knobs, self.push = SCHED, 0.8
+        self.knobs, self.push, self.ign_rng = (SCHED_WIDE, 1.5, 0.22) if cfg.wide else (SCHED, 0.8, 0.15)
         self.guided = cfg.mode in ("guided", "sched")       # both use the guidance-level features and critic
         self.base = CascadeController(env.veh, env.world) if cfg.mode in ("residual", "guided", "sched") else None
         extra, priv, self.act_dim = (env.act_dim if self.base else 0), 0, env.act_dim   # residual also sees the base action
@@ -178,7 +181,7 @@ class Agent:
             setattr(c, name, v.unsqueeze(-1) if name in _VEC_GAINS else v)
         d = s.get("dist", torch.zeros_like(s["pos"]))
         ff = (b.dist_ff + 0.6 * raw[:, k + 1:k + 2]).clamp(0, 1.5)
-        c.dist_ff, c.ign_frac = 1.0, (b.ign_frac + 0.15 * raw[:, k]).clamp(0.45, 1.1)
+        c.dist_ff, c.ign_frac = 1.0, (b.ign_frac + self.ign_rng * raw[:, k]).clamp(0.45, 1.1)
         push = self.push * raw[:, k + 2:k + 4]
         if b.aero > 0:
             c.dist_ff, s = ff, {**s, "dist": d, "ah_bias": push}

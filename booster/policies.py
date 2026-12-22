@@ -17,13 +17,16 @@ FILES = {"tuned": ("tuned_gains.json", "Cascade, search-tuned"), "tuned_est": ("
 
 def make_policy(spec, env):
     if spec.endswith(".pt"):
-        from .ppo import Agent, PPOConfig
+        from .ppo import SCHED_WIDE, Agent, PPOConfig
         ck = torch.load(spec, map_location="cpu", weights_only=False)
         if ck.get("kind") == "planner":
             from . import planner
             P = planner.load(spec, env)
             return P, "Learned planner on tuned + filter"
-        agent = Agent(PPOConfig(**{**ck["cfg"], "device": str(env.device)}), env); agent.load(spec)
+        cfg = {**ck["cfg"], "device": str(env.device)}
+        if cfg["mode"] == "sched" and ck["net"]["log_std"].shape[0] == len(SCHED_WIDE) + 4:
+            cfg["wide"] = True             # the HPC3 checkpoints of the wide version predate the flag
+        agent = Agent(PPOConfig(**cfg), env); agent.load(spec)
         return (lambda e: agent(e)), f"RL seed {ck['cfg']['seed']} ({ck['cfg']['mode']})"
     if spec == "cascade":
         c = CascadeController(env.veh, env.world)
