@@ -134,7 +134,7 @@ bash video/render_all.sh                                                        
 Needs Blender 4.x (`blender` on PATH; on a headless Linux box run under `xvfb-run`, which the script does) and ffmpeg. The scene (`video/blender_scene.py`) builds the stage with lattice grid fins, folding legs, a gimballed engine and an emissive plume that lights and splashes across the deck, a drone ship or a lattice tower with arms, a physical sky and sea. EEVEE renders 720p at about 10 s a frame per CPU worker; a GPU renders it in real time-ish. New renders go to `video/out/`, which git ignores; the four finished videos are in `media/`. The finished videos used `video/blender5_mac.patch` (Blender 5 on macOS; it applies to the renderer at commit `d02385b`, not to the current files) and `video/side_by_side.py`.
 
 ## Interactive tools
-`renders/*.html` are 3-D replays you can scrub and orbit in a browser (`scripts/render.py` makes them).
+`scripts/render.py` makes 3-D replays you can scrub and orbit in a browser, saved to `renders/` (HTML there is not kept in git).
 
 `scripts/build_showcase.py` flies every controller from the **same** starting states in MuJoCo and builds an interactive comparison page, `showcase/index.html` (generated on your machine, not in git):
 - **Webcast layout**: two feeds side by side like a landing broadcast: an onboard camera on the interstage looking down the side at the legs, plume and deck, and a director feed that cuts from a long-lens tracking shot on the shore to a deck camera on the drone ship (or a tower-base and catch-arm camera for the chopstick catch). A telemetry strip shows speed in km/h, altitude, a T+ clock and the event timeline (engine start, legs deploy, touchdown).
@@ -190,7 +190,7 @@ hpc3/     setup.sh  train.slurm  sweep.sh  curriculum.sh  apptainer.slurm  FIRST
 cloud/    runpod.md
 docs/     PLAN.md  RESEARCH.md  STATUS.md      .claude/  CLAUDE.md (rules for Claude Code)
 media/    the four rendered videos, their pictures and the two README clips
-renders/  HTML replays and plots      runs/  checkpoints and logs      results/  tables
+renders/  telemetry chart; new replays go here      runs/  checkpoints and logs      results/  tables
 ```
 
 Numbers SpaceX doesn't publish (gimbal range, aero coefficients, RCS size, dry mass, propellant at landing) are estimates and tagged `[est]` in `params.py`.

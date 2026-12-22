@@ -7,3 +7,4 @@ runs/**/state.pt.tmp
 !media/*.mp4
 .venv/
 video/out/
+renders/**/*.html
