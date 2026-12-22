@@ -2,7 +2,11 @@
 
 ![Side by side: the tuned classical controller misses the ship, the version with reinforcement learning lands](media/landing.gif)
 
-**[Watch the full video](media/side_by_side_landing.mp4)** (1080p, 19 s). Both rockets have the same start, 9.1 m/s wind and noisy sensors.
+**[Watch the full landing video](media/side_by_side_landing.mp4)** (1080p, 19 s). Both rockets have the same start, 9.1 m/s wind and noisy sensors.
+
+![Side by side: the classical controller hits the tower, the version with reinforcement learning is caught](media/catch.gif)
+
+**[Watch the full catch video](media/side_by_side_catch.mp4)** (1080p, 21 s). Same start, 7.1 m/s wind.
 
 ## Main takeaways
 - **RL on top of a classical controller lands 75% of the time; the best classical version lands 65%.** That is on 16,384 starts it never trained on, in up to 12 m/s wind plus gusts.
@@ -14,11 +18,7 @@
 
 All visuals and parts of the code were made with the help of Claude.
 
-## Videos
-![Side by side: the classical controller hits the tower, the version with reinforcement learning is caught](media/catch.gif)
-
-**[Watch the full catch video](media/side_by_side_catch.mp4)** (1080p, 21 s). Same start, 7.1 m/s wind.
-
+## More videos
 | One full RL landing | One full RL catch |
 |---|---|
 | [![Full RL landing](media/full_rl_landing.jpg)](media/full_rl_landing.mp4)<br>**[Watch](media/full_rl_landing.mp4)**: 11.4 m/s wind, 0.6 m from the centre | [![Full RL catch](media/full_rl_catch.jpg)](media/full_rl_catch.mp4)<br>**[Watch](media/full_rl_catch.mp4)**: 7.1 m/s wind, catch pins 0.4 m from the centre (limit 1 m) |
