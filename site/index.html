@@ -160,7 +160,7 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
  <figure style="margin:0 0 26px"><div class="film"><video src="compare_landing56.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp_landing.jpg"></video></div>
   <figcaption class="cap" style="color:#a9bccf">Drone-ship landing, 11 m/s wind: the classical controller touches down 13 m from centre, outside the 10 m target ring; the learned schedule lands 0.6 m from centre.</figcaption></figure>
  <figure style="margin:0"><div class="film"><video src="compare_catch40.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp_catch.jpg"></video></div>
-  <figcaption class="cap" style="color:#a9bccf">Tower catch, 7 m/s wind: the classical controller strikes the tower on the way in; the learned schedule brings the pins down 0.9 m from centre. Over 96 catch starts the margin is small (83 caught against 81).</figcaption></figure>
+  <figcaption class="cap" style="color:#a9bccf">Tower catch, 7 m/s wind: the classical controller comes in 2.8 m off centre and strikes an arm; the learned schedule brings the pins down 0.9 m from centre. Over 96 catch starts the margin is small (83 caught against 81).</figcaption></figure>
  <p style="color:#a9bccf;font-size:14px;margin-top:16px">MuJoCo correction, Dec 22: the MuJoCo model had been accelerating the stage as if it still carried its starting propellant (it cached the mass). The other training run found it; the fix is in, every MuJoCo number and every flight rendered on this page was re-run or re-exported after it, and the earlier comparison video was replaced. On clean sensors the tuned controller is still the one to beat.</p>
 </div></section>
 
