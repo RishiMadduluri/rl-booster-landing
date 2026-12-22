@@ -379,6 +379,8 @@ for o in bpy.data.objects:   # step the keyframes linearly: they already come at
         for fc in o.animation_data.action.fcurves:
             for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
 sc.render.image_settings.file_format = "PNG"
+if "--resume" in argv:          # keep frames already on disk (a render interrupted part way)
+    sc.render.use_overwrite = False; sc.render.use_placeholder = True
 sc.render.filepath = OUT
 FRAME = arg("--frame", "")
 if FRAME:

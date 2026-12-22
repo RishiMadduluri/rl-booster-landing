@@ -45,11 +45,12 @@ def parse_edl(s, end):
 
 
 def render_range(args):
-    traj, cam, t0, t1, fps, res, samples, prefix = args
+    traj, cam, t0, t1, fps, res, samples, prefix = args[:8]
+    resume = len(args) > 8 and args[8]
     os.makedirs(os.path.dirname(prefix), exist_ok=True)
     cmd = ["xvfb-run", "-a", "blender", "-b", "-noaudio", "--python", SCENE, "--", "--traj", traj, "--camera", cam,
            "--start", f"{t0:.4f}", "--end", f"{t1:.4f}", "--fps", str(fps), "--res", res, "--samples", str(samples),
-           "--out", prefix]
+           "--out", prefix] + (["--resume"] if resume else [])
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
     if "DONE" not in r.stdout:
         sys.stderr.write(r.stdout[-2000:] + r.stderr[-2000:])
@@ -201,6 +202,7 @@ def main():
     ap.add_argument("--samples", type=int, default=12); ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--work", default="/tmp/booster_video"); ap.add_argument("--no-overlay", action="store_true")
     ap.add_argument("--hold", type=float, default=1.5, help="seconds to hold the last frame")
+    ap.add_argument("--resume", action="store_true", help="keep frames already rendered in the work folder")
     a = ap.parse_args()
     D = json.load(open(a.traj)); end = D["frames"][-1]["t"]
     if a.edl:
@@ -211,7 +213,10 @@ def main():
         edl = [(a.cut, 0.0, end)]
     print("EDL:", [(c, round(x, 2), round(y, 2)) for c, x, y in edl])
     tag = os.path.splitext(os.path.basename(a.out))[0]
-    work = os.path.join(a.work, tag); shutil.rmtree(work, ignore_errors=True); os.makedirs(work)
+    work = os.path.join(a.work, tag)
+    if not a.resume:
+        shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work, exist_ok=True); shutil.rmtree(os.path.join(work, "final"), ignore_errors=True)
     jobs, order = [], []
     for si, (cam, t0, t1) in enumerate(edl):
         n = int(round((t1 - t0) * a.fps))
@@ -220,7 +225,7 @@ def main():
         for j in range(k):
             # each sub-range renders frames 1..m covering [b_j, b_{j+1}); the last frame of a sub-range is dropped
             pre = os.path.join(work, f"s{si:02d}_{j:02d}", "f_")
-            jobs.append((os.path.abspath(a.traj), cam, bounds[j], bounds[j + 1], a.fps, a.res, a.samples, pre))
+            jobs.append((os.path.abspath(a.traj), cam, bounds[j], bounds[j + 1], a.fps, a.res, a.samples, pre, a.resume))
             order.append((si, j, cam, bounds[j], bounds[j + 1]))
     with cf.ThreadPoolExecutor(a.workers) as ex:
         list(ex.map(render_range, jobs))
@@ -228,7 +233,7 @@ def main():
     final = os.path.join(work, "final"); os.makedirs(final)
     idx = 0
     for (si, j, cam, t0, t1), job in zip(order, jobs):
-        d = os.path.dirname(job[-1]); files = sorted(f for f in os.listdir(d) if f.endswith(".png"))
+        d = os.path.dirname(job[7]); files = sorted(f for f in os.listdir(d) if f.endswith(".png"))
         last_sub = (j == max(jj for s2, jj, *_ in order if s2 == si)) and si == len(edl) - 1
         if not last_sub:
             files = files[:-1]

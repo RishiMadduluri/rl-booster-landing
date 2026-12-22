@@ -67,3 +67,10 @@
 | Stage | Controller | Success [95% CI] | median vz at contact (m/s) | median vh (m/s) | median miss (m) | fuel on success (kg) | failure causes |
 |---|---|---|---|---|---|---|---|
 | landing_burn | PPO-residual (landing_burn) [torch] | 24.8% [21.2, 28.8] | 1.56 | 0.60 | 13.06 | 4489 | {'miss': 271, 'vz': 50, 'vh': 189, 'tilt': 9, 'omega': 235, 'tipped': 0} |
+
+### Evaluation 2026-12-22 02:58 (500 held-out episodes each, seed 12345)
+
+| Stage | Controller | Success [95% CI] | median vz at contact (m/s) | median vh (m/s) | median miss (m) | fuel on success (kg) | failure causes |
+|---|---|---|---|---|---|---|---|
+| landing_burn_f9 | Cascade (landing_burn_f9) [torch] | 53.2% [48.8, 57.5] | 1.35 | 0.58 | 6.81 | 5196 | {'miss': 201, 'vz': 0, 'vh': 110, 'tilt': 0, 'omega': 0, 'tipped': 0} |
+| landing_burn_f9 | PPO-residual (landing_burn_f9) [torch] | 50.8% [46.4, 55.2] | 1.06 | 0.55 | 6.07 | 5211 | {'miss': 164, 'vz': 0, 'vh': 95, 'tilt': 0, 'omega': 0, 'tipped': 0} |
