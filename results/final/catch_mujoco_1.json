@@ -1,0 +1,217 @@
+{
+ "task": "burn_catch",
+ "backend": "mujoco",
+ "seed": 12345,
+ "episodes": 300,
+ "rows": [
+  {
+   "name": "RL seed 0 (sched)",
+   "n": 300,
+   "success": 0.88,
+   "ci95": [
+    0.8383413318338598,
+    0.9120496613678611
+   ],
+   "median_vz_td": 1.1432719306178103,
+   "median_vh_td": 0.35146221679466183,
+   "median_miss_m": 0.19206060956488363,
+   "median_tilt_deg": 0.41030685936708505,
+   "mean_fuel_kg_success": 5169.633117277042,
+   "outcomes": {
+    "caught": 264,
+    "catch_miss": 10,
+    "hit_tower": 26
+   },
+   "why_failed": {
+    "miss": 8,
+    "vz": 2,
+    "vh": 9,
+    "tilt": 1,
+    "omega": 1,
+    "tipped": 0
+   },
+   "spec": "runs/hpc3/models/bcatch_wide/s0.pt",
+   "wind_bins": [
+    [
+     0,
+     2,
+     70,
+     70
+    ],
+    [
+     2,
+     4,
+     77,
+     74
+    ],
+    [
+     4,
+     6,
+     64,
+     53
+    ],
+    [
+     6,
+     8,
+     89,
+     67
+    ],
+    [
+     8,
+     10,
+     0,
+     0
+    ],
+    [
+     10,
+     12.01,
+     0,
+     0
+    ]
+   ],
+   "start_check": 367.86505392414824
+  },
+  {
+   "name": "RL seed 1 (sched)",
+   "n": 300,
+   "success": 0.8733333333333333,
+   "ci95": [
+    0.8309179640519985,
+    0.9063082748830255
+   ],
+   "median_vz_td": 1.1549641898780136,
+   "median_vh_td": 0.32643127191939814,
+   "median_miss_m": 0.194351976404193,
+   "median_tilt_deg": 0.4582825780221236,
+   "mean_fuel_kg_success": 5163.709368253144,
+   "outcomes": {
+    "caught": 262,
+    "catch_miss": 13,
+    "hit_tower": 25
+   },
+   "why_failed": {
+    "miss": 10,
+    "vz": 2,
+    "vh": 12,
+    "tilt": 1,
+    "omega": 0,
+    "tipped": 0
+   },
+   "spec": "runs/hpc3/models/bcatch_wide/s1.pt",
+   "wind_bins": [
+    [
+     0,
+     2,
+     70,
+     70
+    ],
+    [
+     2,
+     4,
+     77,
+     74
+    ],
+    [
+     4,
+     6,
+     64,
+     53
+    ],
+    [
+     6,
+     8,
+     89,
+     65
+    ],
+    [
+     8,
+     10,
+     0,
+     0
+    ],
+    [
+     10,
+     12.01,
+     0,
+     0
+    ]
+   ],
+   "start_check": 367.86505392414824,
+   "gain_vs_first": [
+    -0.006666666666666667,
+    0.013044870710430662
+   ]
+  },
+  {
+   "name": "RL seed 2 (sched)",
+   "n": 300,
+   "success": 0.8733333333333333,
+   "ci95": [
+    0.8309179640519985,
+    0.9063082748830255
+   ],
+   "median_vz_td": 1.1362463500109006,
+   "median_vh_td": 0.33007919806614383,
+   "median_miss_m": 0.19793829016767628,
+   "median_tilt_deg": 0.4446286531172877,
+   "mean_fuel_kg_success": 5165.822029696474,
+   "outcomes": {
+    "caught": 262,
+    "catch_miss": 12,
+    "hit_tower": 26
+   },
+   "why_failed": {
+    "miss": 9,
+    "vz": 2,
+    "vh": 11,
+    "tilt": 1,
+    "omega": 1,
+    "tipped": 0
+   },
+   "spec": "runs/hpc3/models/bcatch_wide/s2.pt",
+   "wind_bins": [
+    [
+     0,
+     2,
+     70,
+     69
+    ],
+    [
+     2,
+     4,
+     77,
+     74
+    ],
+    [
+     4,
+     6,
+     64,
+     53
+    ],
+    [
+     6,
+     8,
+     89,
+     66
+    ],
+    [
+     8,
+     10,
+     0,
+     0
+    ],
+    [
+     10,
+     12.01,
+     0,
+     0
+    ]
+   ],
+   "start_check": 367.86505392414824,
+   "gain_vs_first": [
+    -0.006666666666666667,
+    0.009208678676279398
+   ]
+  }
+ ]
+}
