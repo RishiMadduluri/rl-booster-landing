@@ -1,4 +1,4 @@
-# CLAUDE.md — booster-landing
+# CLAUDE.md — rl-booster-landing
 
 Context for Claude Code sessions working in this repo. Read this first, then docs/PLAN.md for milestones.
 

@@ -14,7 +14,7 @@ Everything in the table stays under the $25 line. Flag anything bigger before ru
 
 ## Steps (on a pod with the PyTorch template)
 ```bash
-git clone <your repo> booster-landing && cd booster-landing     # or upload the folder
+git clone <your repo> rl-booster-landing && cd rl-booster-landing     # or upload the folder
 pip install -r requirements.txt mujoco
 python -m pytest -q tests
 python scripts/bench.py --device cuda
