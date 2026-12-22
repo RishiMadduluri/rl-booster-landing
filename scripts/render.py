@@ -14,14 +14,13 @@ from booster.env import BoosterEnv, CODE_NAMES, LANDED, CAUGHT
 from booster.mujoco_env import MujocoBoosterEnv
 from booster.controllers import CascadeController, LCvxController
 from booster.evaluate import run_episodes
-from booster.ppo import Agent, PPOConfig
+from booster.policies import load_agent
 
 
 def make_policy(args, env):
     if args.checkpoint:
-        ck = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
-        agent = Agent(PPOConfig(**ck["cfg"]), env); agent.load(args.checkpoint)
-        return (lambda e: agent(e)), None, f"PPO-{ck['cfg']['mode']}"
+        agent, cfg = load_agent(args.checkpoint, env)
+        return (lambda e: agent(e)), None, f"PPO-{cfg['mode']}"
     if args.controller == "lcvx":
         c = LCvxController(env.veh, env.world)
         return (lambda e: c(e.state())), c.reset, "LCvx"

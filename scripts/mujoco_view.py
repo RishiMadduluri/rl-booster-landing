@@ -12,7 +12,7 @@ import torch
 import mujoco
 from booster.mujoco_env import MujocoBoosterEnv
 from booster.controllers import CascadeController
-from booster.ppo import Agent, PPOConfig
+from booster.policies import load_agent
 
 p = argparse.ArgumentParser()
 p.add_argument("--task", default="terminal"); p.add_argument("--checkpoint", default="")
@@ -21,8 +21,7 @@ p.add_argument("--video", default=""); p.add_argument("--speed", type=float, def
 a = p.parse_args()
 env = MujocoBoosterEnv(1, a.task, seed=a.seed)
 if a.checkpoint:
-    ck = torch.load(a.checkpoint, map_location="cpu", weights_only=False)
-    agent = Agent(PPOConfig(**{**ck["cfg"], "device": "cpu"}), env); agent.load(a.checkpoint)
+    agent, _ = load_agent(a.checkpoint, env)
     act = lambda: agent(env)
 else:
     c = CascadeController(env.veh, env.world); act = lambda: c(env.state())

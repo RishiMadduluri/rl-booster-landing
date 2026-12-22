@@ -1,0 +1,150 @@
+{
+ "task": "landing_burn_sensed",
+ "backend": "mujoco",
+ "seed": 12345,
+ "episodes": 300,
+ "rows": [
+  {
+   "name": "RL seed 1 (sched)",
+   "n": 300,
+   "success": 0.7366666666666667,
+   "ci95": [
+    0.6840594845533765,
+    0.7832892919143619
+   ],
+   "median_vz_td": 0.8858136744888502,
+   "median_vh_td": 0.3919493754130242,
+   "median_miss_m": 2.605601840900401,
+   "median_tilt_deg": 0.9818954438686441,
+   "mean_fuel_kg_success": 4769.148008542662,
+   "outcomes": {
+    "landed": 221,
+    "touchdown_fail": 32,
+    "tilt_over": 3,
+    "timeout": 31,
+    "tipped_after_contact": 13
+   },
+   "why_failed": {
+    "miss": 34,
+    "vz": 5,
+    "vh": 28,
+    "tilt": 3,
+    "omega": 5,
+    "tipped": 13
+   },
+   "spec": "runs/hpc3/models/sensed_sched/s1.pt",
+   "wind_bins": [
+    [
+     0,
+     2,
+     46,
+     44
+    ],
+    [
+     2,
+     4,
+     56,
+     51
+    ],
+    [
+     4,
+     6,
+     51,
+     43
+    ],
+    [
+     6,
+     8,
+     45,
+     31
+    ],
+    [
+     8,
+     10,
+     49,
+     28
+    ],
+    [
+     10,
+     12.01,
+     53,
+     24
+    ]
+   ],
+   "start_check": 2036.904586230595
+  },
+  {
+   "name": "RL seed 2 (sched)",
+   "n": 300,
+   "success": 0.7333333333333333,
+   "ci95": [
+    0.6805715919237879,
+    0.7801948074106021
+   ],
+   "median_vz_td": 0.8745793265877416,
+   "median_vh_td": 0.4024868179004196,
+   "median_miss_m": 2.4815148757594128,
+   "median_tilt_deg": 0.9376108388578444,
+   "mean_fuel_kg_success": 4772.688887180608,
+   "outcomes": {
+    "landed": 220,
+    "touchdown_fail": 34,
+    "tilt_over": 2,
+    "timeout": 32,
+    "tipped_after_contact": 12
+   },
+   "why_failed": {
+    "miss": 34,
+    "vz": 6,
+    "vh": 32,
+    "tilt": 5,
+    "omega": 7,
+    "tipped": 12
+   },
+   "spec": "runs/hpc3/models/sensed_sched/s2.pt",
+   "wind_bins": [
+    [
+     0,
+     2,
+     46,
+     44
+    ],
+    [
+     2,
+     4,
+     56,
+     51
+    ],
+    [
+     4,
+     6,
+     51,
+     42
+    ],
+    [
+     6,
+     8,
+     45,
+     31
+    ],
+    [
+     8,
+     10,
+     49,
+     27
+    ],
+    [
+     10,
+     12.01,
+     53,
+     25
+    ]
+   ],
+   "start_check": 2036.904586230595,
+   "gain_vs_first": [
+    -0.0033333333333333335,
+    0.014604106981967117
+   ]
+  }
+ ]
+}

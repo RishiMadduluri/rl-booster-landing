@@ -1,0 +1,47 @@
+{
+ "task": "burn_catch",
+ "seed": 779,
+ "n": 96,
+ "policies": [
+  "tuned_est",
+  "runs/hpc3/models/bcatch_wide/s0.pt"
+ ],
+ "landed": {
+  "Tuned + Kalman filter": 81,
+  "RL seed 0 (sched)": 83
+ },
+ "flights": [
+  {
+   "start": 40,
+   "wind": 7.1,
+   "outcome": {
+    "Tuned + Kalman filter": "hit_tower",
+    "RL seed 0 (sched)": "caught"
+   }
+  },
+  {
+   "start": 42,
+   "wind": 6.7,
+   "outcome": {
+    "Tuned + Kalman filter": "hit_tower",
+    "RL seed 0 (sched)": "caught"
+   }
+  },
+  {
+   "start": 44,
+   "wind": 5.7,
+   "outcome": {
+    "Tuned + Kalman filter": "catch_miss",
+    "RL seed 0 (sched)": "caught"
+   }
+  },
+  {
+   "start": 74,
+   "wind": 3.4,
+   "outcome": {
+    "Tuned + Kalman filter": "hit_tower",
+    "RL seed 0 (sched)": "caught"
+   }
+  }
+ ]
+}

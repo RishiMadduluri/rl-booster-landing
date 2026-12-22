@@ -15,10 +15,10 @@ import torch
 
 from booster.env import BoosterEnv, CODE_NAMES, LANDED, CAUGHT
 from booster.mujoco_env import MujocoBoosterEnv
-from booster.controllers import CascadeController, LCvxController
+from booster.controllers import CascadeController, LCvxController, cascade_from_gains
 from booster.evaluate import run_episodes, summarize, wilson
 from booster.params import get_task, Vehicle
-from booster.ppo import Agent, PPOConfig
+from booster.policies import load_agent
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 NICE = {"landed": "LANDED", "caught": "CAUGHT", "touchdown_fail": "HARD LANDING", "tipped_after_contact": "TIPPED OVER",
@@ -38,9 +38,7 @@ SCENARIOS = [
 
 
 def make_rl(path, env):
-    ck = torch.load(path, map_location="cpu", weights_only=False)
-    agent = Agent(PPOConfig(**{**ck["cfg"], "device": "cpu"}), env); agent.load(path)
-    return agent, ck["cfg"]
+    return load_agent(path, env)
 
 
 def cascade_for(task, env):
@@ -49,9 +47,7 @@ def cascade_for(task, env):
     if os.path.exists(path):
         g = json.load(open(path)).get(task)
         if g:
-            sys.path.insert(0, os.path.join(ROOT, "scripts"))
-            from tune_cascade import make
-            return make(g["params"], env), "Cascade (tuned)"
+            return cascade_from_gains(g["params"], env.veh, env.world), "Cascade (tuned)"
     return CascadeController(env.veh, env.world), "Cascade"
 
 

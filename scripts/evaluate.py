@@ -10,9 +10,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import torch
 from booster.env import BoosterEnv
 from booster.mujoco_env import MujocoBoosterEnv
-from booster.controllers import CascadeController, LCvxController
+from booster.controllers import CascadeController, LCvxController, cascade_from_gains
 from booster.evaluate import run_episodes, summarize, fmt
-from booster.ppo import Agent, PPOConfig
+from booster.policies import load_agent
 
 p = argparse.ArgumentParser()
 p.add_argument("--tasks", default="drop,terminal,landing_burn,landing_burn_dr,catch")
@@ -33,11 +33,17 @@ for task in a.tasks.split(","):
                else BoosterEnv(a.episodes, task, device=a.device, seed=a.seed))
         hook = None
         if kind == "ck":
-            ck = torch.load(name, map_location=a.device, weights_only=False)
-            agent = Agent(PPOConfig(**{**ck["cfg"], "device": a.device}), env); agent.load(name)
-            fn, label = (lambda e: agent(e)), f"PPO-{ck['cfg']['mode']} ({ck['cfg']['task']})"
+            agent, cfg = load_agent(name, env, a.device)
+            fn, label = (lambda e: agent(e)), f"PPO-{cfg['mode']} s{cfg['seed']} ({cfg['task']})"
         elif name == "lcvx":
             c = LCvxController(env.veh, env.world); fn, hook, label = (lambda e: c(e.state())), c.reset, "LCvx + cascade"
+        elif name == "tuned_est":
+            from booster.estimator import StateEstimator
+            c = cascade_from_gains(json.load(open("booster/tuned_gains_est.json"))[task]["params"], env.veh, env.world)
+            est = StateEstimator(env); fn, label = (lambda e: c(est(e.state()))), "Cascade (search-tuned) + Kalman filter"
+        elif name == "tuned":
+            c = cascade_from_gains(json.load(open("booster/tuned_gains.json"))[task]["params"], env.veh, env.world)
+            fn, label = (lambda e: c(e.state())), "Cascade (search-tuned)"
         else:
             c = CascadeController(env.veh, env.world); fn, label = (lambda e: c(e.state())), "Cascade"
         t0 = time.time()

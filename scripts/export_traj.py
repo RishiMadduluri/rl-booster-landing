@@ -10,7 +10,7 @@ from booster.mujoco_env import MujocoBoosterEnv
 from booster.env import CODE_NAMES
 from booster.controllers import CascadeController, LCvxController
 from booster.evaluate import run_episodes
-from booster.ppo import Agent, PPOConfig
+from booster.policies import load_agent
 from booster.params import get_task
 
 ap = argparse.ArgumentParser()
@@ -22,10 +22,9 @@ os.makedirs(a.out, exist_ok=True)
 env = MujocoBoosterEnv(a.n, a.task, seed=a.seed)
 hook = None
 if a.checkpoint:
-    ck = torch.load(a.checkpoint, map_location="cpu", weights_only=False)
-    ag = Agent(PPOConfig(**{**ck["cfg"], "device": "cpu"}), env); ag.load(a.checkpoint)
+    ag, _ = load_agent(a.checkpoint, env)
     fn, label = (lambda e: ag(e)), "RL"
-    hook = ag.reset_chunk
+    hook = getattr(ag, "reset_chunk", None)
 elif a.controller == "lcvx":
     c = LCvxController(env.veh, env.world); fn, hook, label = (lambda e: c(e.state())), c.reset, "Convex guidance"
 elif a.controller == "tuned":

@@ -61,7 +61,7 @@ pre,.scroll{overflow-x:auto}
 .strip .gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .strip .gv b{font-size:24px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .strip .gv small{font-size:9px;letter-spacing:.1em;color:#c9d3e3;margin-top:3px}
-.strip .tl{flex:1;min-width:120px}
+.strip .tl{flex:1;min-width:120px;padding-right:34px}
 .strip .tlb{position:relative;height:4px;background:rgba(255,255,255,.22);border-radius:2px;margin:26px 0 10px}
 .strip .tlb i{position:absolute;left:0;top:0;bottom:0;background:#fff;border-radius:2px}
 .strip .ev{position:absolute;top:-24px;transform:translateX(-50%);font-size:10px;letter-spacing:.08em;white-space:nowrap;color:#dfe6f0}
@@ -131,7 +131,7 @@ if (D.subtitle) $('sub').textContent = D.subtitle;
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;
 renderer.setScissorTest(true);
 const P = p => new THREE.Vector3(p[0], p[2], -p[1]);                 // sim ENU -> three
 const Q = q => new THREE.Quaternion(q[1], q[3], -q[2], q[0]);
@@ -213,11 +213,14 @@ function makeBooster(scene) {
   scene.add(g);
   return {g, fins, legs, gim, core, glow};
 }
+const puff = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.35, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 function makePlume(scene) {
-  const N = 700, geo = new THREE.BufferGeometry();
+  const N = 1400, geo = new THREE.BufferGeometry();
   const pos = new Float32Array(N*3), col = new Float32Array(N*3);
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.PointsMaterial({size: 2.4, vertexColors: true, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true});
+  const mat = new THREE.PointsMaterial({size: 5, map: puff, vertexColors: true, transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true});
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
   const p = []; for (let i = 0; i < N; i++) p.push({age: 99, life: 1, o: new THREE.Vector3(), v: new THREE.Vector3()});
   return {pts, p, pos, col, next: 0};
@@ -243,7 +246,7 @@ let scen = D.scenarios[0], epIdx = 0, lanes = [], views = [], tPlay = 0, playing
 let layout = 'webcast', webCtrl = null;
 const huds = $('huds');
 const FEED = {onboard: 'BOOSTER ONBOARD', tracker: 'LONG-RANGE TRACKING', deck: 'DECK CAMERA', tower: 'TOWER CAMERA',
-              arm: 'CATCH ARM CAMERA', chase: 'CHASE', orbit: 'FREE CAMERA'};
+              arm: 'TOWER WIDE', chase: 'CHASE', orbit: 'FREE CAMERA'};
 function buildScenarioUI() {
   const box = $('scen'); box.innerHTML = '';
   D.scenarios.forEach(s => { const b = document.createElement('button'); b.textContent = s.name; b.id = 'sc-' + s.id;
@@ -352,30 +355,29 @@ function updateLane(l, t, dt, now) {
   B.legs.forEach(x => x.rotation.z = -deploy * 2.02);
   const pl = l.plume, nozzle = new THREE.Vector3(0, -V.l_engine - 2.2, 0).applyQuaternion(q).add(pos);
   const dir = new THREE.Vector3(0, -1, 0).applyEuler(new THREE.Euler(-a.gimbal[0], 0, a.gimbal[1])).applyQuaternion(q).normalize();
-  const emit = end ? 0 : Math.floor(thr * 900 * dt);
+  const vCar = P(a.vel), emit = end ? 0 : Math.floor(thr * 2200 * dt);
   for (let k = 0; k < emit; k++) { const p = pl.p[pl.next]; pl.next = (pl.next + 1) % pl.p.length;
-    p.age = 0; p.life = .5 + Math.random() * .7; p.o.copy(nozzle);
-    p.v.copy(dir).multiplyScalar(55 + 40 * Math.random()).add(tmpV.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(14)); }
+    p.age = 0; p.life = .25 + Math.random() * .45; p.v.copy(dir).multiplyScalar(70 + 50 * Math.random()).add(vCar).add(tmpV.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(9)); p.o.copy(nozzle).addScaledVector(p.v, -dt * Math.random()); }
   for (let i = 0; i < pl.p.length; i++) { const p = pl.p[i]; p.age += dt; const k = i * 3;
     if (p.age > p.life) { pl.pos[k + 1] = -999; continue; }
     p.o.addScaledVector(p.v, dt);
     if (p.o.y < .4 && !scen.catch && Math.abs(p.o.x) < 46 && Math.abs(p.o.z) < 26) { p.o.y = .4; const rad = tmpV.set(p.v.x, 0, p.v.z); if (rad.lengthSq() < 1) rad.set(Math.random() - .5, 0, Math.random() - .5); rad.normalize().multiplyScalar(Math.abs(p.v.y) * .8 + 10); p.v.set(rad.x, 3, rad.z); }
-    p.v.multiplyScalar(1 - 1.6 * dt);
+    p.v.multiplyScalar(1 - 1.2 * dt);
     pl.pos[k] = p.o.x; pl.pos[k + 1] = p.o.y; pl.pos[k + 2] = p.o.z;
     const f = p.age / p.life; pl.col[k] = 1.0 * (1 - f * .3); pl.col[k + 1] = .85 - .55 * f; pl.col[k + 2] = .5 - .45 * f; }
   pl.pts.geometry.attributes.position.needsUpdate = true; pl.pts.geometry.attributes.color.needsUpdate = true;
   if (scen.catch) { const pin = new THREE.Vector3(0, D.pin_height, 0).applyQuaternion(q).add(pos);
     const near = Math.abs(pin.y - D.catch_height) < 15 && Math.hypot(pin.x - D.tower_xy[0], pin.z + D.tower_xy[1]) < 4;
     l.armT = Math.min(Math.max((l.armT || 0) + (near || (end && l.ep.success) ? dt : -dt) * 1.2, 0), 1);
-    l.tower.arms.forEach(({piv, s}) => piv.rotation.y = s * (0.55 - 0.5 * l.armT)); }
+    l.tower.arms.forEach(({piv, s}) => piv.rotation.y = -s * (0.55 - 0.55 * l.armT)); }
   l.lastT = t; l.state = {pos, q, a, end, altDeck, thr};
   return l.state;
 }
 // webcast cameras ---------------------------------------------------------------
 const TRACKER = new THREE.Vector3(-2600, 18, 1900);                 // a long lens on the shore, ~3 km away
 function autoKind(l, s) {
-  if (scen.catch) return s.altDeck > 320 ? 'tracker' : (s.altDeck > 70 ? 'tower' : 'arm');
-  return s.altDeck > 450 ? 'tracker' : 'deck';
+  if (scen.catch) return s.altDeck > 320 ? 'tracker' : (s.altDeck > 90 ? 'tower' : 'arm');
+  return s.altDeck > 1300 ? 'tracker' : (s.altDeck > 260 ? 'chase' : 'deck');
 }
 function shake(cam, amp) { if (amp > 0) { cam.rotateX((Math.random() - .5) * amp); cam.rotateY((Math.random() - .5) * amp); } }
 function placeCam(v, kind, s, now, dtReal) {
@@ -390,20 +392,22 @@ function placeCam(v, kind, s, now, dtReal) {
     cam.position.copy(TRACKER); cam.up.set(0, 1, 0);
     const d = TRACKER.distanceTo(pos); cam.fov = THREE.MathUtils.clamp(2 * Math.atan(55 / d) * 180 / Math.PI, 0.8, 30);
     const want = new THREE.Matrix4().lookAt(cam.position, pos, cam.up), qq = new THREE.Quaternion().setFromRotationMatrix(want);
-    if (v.lastKind !== 'tracker') cam.quaternion.copy(qq); else cam.quaternion.slerp(qq, Math.min(1, dtReal * 4));   // operator lag
+    if (v.lastKind !== 'tracker') cam.quaternion.copy(qq); else cam.quaternion.slerp(qq, Math.min(1, dtReal * 14));   // operator lag
   } else if (kind === 'deck') {   // fixed on the drone ship, near a corner, looking up as it comes in
-    cam.fov = 62; cam.up.set(0, 1, 0); cam.position.set(36, 2.2, 21);
-    cam.lookAt(pos.x * .6, Math.max(pos.y - 10, 12) * .85, pos.z * .6);
+    cam.up.set(0, 1, 0); cam.position.set(40, 3.2, 23);
+    cam.fov = THREE.MathUtils.clamp(2 * Math.atan(48 / cam.position.distanceTo(pos)) * 180 / Math.PI, 14, 66);
+    cam.lookAt(pos.x, Math.max(pos.y - 4, 15), pos.z);
     const since = (tPlay - l.tEnd); shake(cam, since > 0 && since < 1.2 && !scen.catch ? .02 * (1.2 - since) : 0);
   } else if (kind === 'tower') {   // at the tower base, looking up past the arms
     const tx = D.tower_xy[0], ty = D.tower_xy[1];
     cam.fov = 58; cam.up.set(0, 1, 0); cam.position.copy(P([tx + 4, ty - 16, 6])); cam.lookAt(pos);
-  } else if (kind === 'arm') {     // on the arm carriage, looking across at the pins as they arrive
+  } else if (kind === 'arm') {     // off to one side at arm height: the whole stage, the arms and the tower in one shot
     const tx = D.tower_xy[0], ty = D.tower_xy[1];
-    cam.fov = 70; cam.up.set(0, 1, 0); cam.position.copy(P([tx + 6, ty + 7, D.catch_height + 6]));
-    cam.lookAt(P([tx, ty, D.catch_height + 6]).lerp(pos, .5));
+    cam.fov = 58; cam.up.set(0, 1, 0); cam.position.copy(P([tx - 50, ty - 46, D.catch_height + 4]));
+    cam.lookAt(P([tx + 3, ty, D.catch_height - 8]).lerp(pos, .35));
   } else if (kind === 'chase') {
-    cam.fov = 45; cam.up.set(0, 1, 0); cam.position.lerp(pos.clone().add(new THREE.Vector3(70, 18, 85)), .1); cam.lookAt(pos);
+    cam.fov = 45; cam.up.set(0, 1, 0); const want = pos.clone().add(new THREE.Vector3(48, 14, 58));
+    if (v.lastKind !== 'chase') cam.position.copy(want); else cam.position.lerp(want, 1 - Math.exp(-dtReal * 12)); cam.lookAt(pos);
   }
   v.lastKind = kind;
   cam.updateProjectionMatrix();
@@ -428,8 +432,9 @@ function tick(now) {
     else placeCam(v, kind, s, now, dtReal);
     v.label.textContent = FEED[kind] || '';
     const x = Math.floor(i * W / n), w = Math.floor(W / n);
+    v.lane.scene.fog.far = kind === 'tracker' ? 60000 : 7500; v.lane.scene.fog.near = kind === 'tracker' ? 5000 : 900;
     renderer.setViewport(x, 0, w, H); renderer.setScissor(x, 0, w, H); renderer.render(v.lane.scene, cam);
-    v.badge.style.opacity = s.end ? 1 : 0;
+    v.badge.style.opacity = s.end && (layout === 'compare' || v.kind !== 'onboard') ? 1 : 0;
     if (v.hud) { const a = s.a, vel = a.vel, fuel = Math.max(a.mass - V.dry_mass, 0);
       v.hud.innerHTML = `<b style="color:${COLORS[v.lane.name]}">${esc(v.lane.name)}</b><br><span class="k">altitude</span>${Math.max(s.altDeck, 0).toFixed(0)} m<br>` +
         `<span class="k">descent</span>${(-vel[2]).toFixed(1)} m/s<br><span class="k">sideways</span>${Math.hypot(vel[0], vel[1]).toFixed(1)} m/s<br>` +

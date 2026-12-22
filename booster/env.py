@@ -72,6 +72,15 @@ def rotate_T(R, v):          # R^T @ v, batched
     return (R.transpose(-1, -2) @ v.unsqueeze(-1)).squeeze(-1)
 
 
+# catch arms: half gap between them, closing as the pins come down to the arm plane (used by both backends)
+ARM_CLOSED, ARM_OPEN = 3.6, 9.0
+ARM_H_CLOSED, ARM_H_OPEN = 2.0, 20.0     # m of pin height above the arm plane
+
+
+def arm_gap(pin_above):
+    return ARM_CLOSED + (ARM_OPEN - ARM_CLOSED) * ((pin_above - ARM_H_CLOSED) / (ARM_H_OPEN - ARM_H_CLOSED)).clamp(0.0, 1.0)
+
+
 class BoosterEnv:
     def __init__(self, n_envs=256, task: Task | str = "terminal", vehicle: Vehicle | None = None,
                  world: World | None = None, device="cpu", seed=0, dtype=torch.float32):
@@ -85,6 +94,10 @@ class BoosterEnv:
         self.gen.manual_seed(seed)
         self.ctrl_dt = self.world.dt * self.world.substeps
         self.obs_dim, self.act_dim = OBS_DIM, ACT_DIM
+        self.shaping_gamma = 0.99    # the trainer sets this to its own discount
+        self.shaping_scale = 1.0     # training only: weight of the shaping term
+        self.abort_climb = False     # training only: end episodes that climb with the engine lit (it cannot hover)
+        self._sens = None            # last sensor-noise draw, shared by observe() and state()
         self._alloc()
         self.reset()
 
@@ -312,6 +325,26 @@ class BoosterEnv:
         return acc
 
     # ------------------------------------------------------------------ events
+    def _hits_tower(self, R):
+        """Does the body touch the tower column or the catch arms? Same boxes as the MuJoCo model (mujoco_env.booster_xml).
+        Until 2026-12-22 only a stage whose CoM was below 90 m could hit the 144 m tower, and PPO learned to fly through its top."""
+        T, V = self.task, self.veh
+        kw = dict(device=self.device, dtype=self.dtype)
+        z, lo = R[:, :, 2], -(V.l_bottom - 2.0)
+        def near(p, c, half):                    # distance from points on the body axis to a box, against the body radius
+            return ((p - c).abs() - torch.tensor(half, **kw)).clamp_min(0).norm(dim=-1) < V.radius
+        s = torch.linspace(lo, lo + V.length, 12, **kw)
+        tx, ty, H = T.tower_xy[0], T.tower_xy[1], T.tower_height
+        hit = near(self.pos.unsqueeze(1) + z.unsqueeze(1) * s.view(1, -1, 1), torch.tensor([tx + 12.0, ty, H / 2], **kw),
+                   [T.tower_half, T.tower_half, H / 2]).any(1)
+        sa = ((T.catch_height - self.pos[:, 2]) / z[:, 2].clamp_min(0.2)).clamp(lo, lo + V.length)      # axis point level with the arms
+        p = self.pos + z * sa.unsqueeze(-1)
+        gap = arm_gap(self.pos[:, 2] + T.pin_height * z[:, 2] - T.catch_height)
+        for sg in (-1.0, 1.0):
+            c = torch.stack([torch.full_like(gap, tx + 3.0), ty + sg * gap, torch.full_like(gap, T.catch_height)], -1)
+            hit = hit | near(p, c, [9.0, 0.75, 1.5])
+        return hit
+
     def _check_events(self, prev_pin_z=None):
         T, V = self.task, self.veh
         R = quat_to_mat(self.quat)
@@ -341,10 +374,7 @@ class BoosterEnv:
                  (self.omega.norm(dim=-1) <= T.catch_omega)
             mark(crossed & ok, CAUGHT)
             mark(crossed & ~ok, CATCH_MISS)
-            # tower column sits behind the catch point (+x side); body must not intersect it
-            col = txy + torch.tensor([12.0, 0.0], device=self.device, dtype=self.dtype)
-            d_col = (self.pos[:, :2] - col).norm(dim=-1)
-            mark((d_col < T.tower_radius + V.radius) & (self.pos[:, 2] < T.catch_height + 40), TOWER)
+            mark(self._hits_tower(R), TOWER)
         td = foot_z <= 0.0
         dist = self.pos[:, :2].norm(dim=-1)
         ok_td = (dist <= T.pad_radius) & (self.vel[:, 2].abs() <= T.max_vz_td) & (vh <= T.max_vh_td) & \
@@ -357,6 +387,8 @@ class BoosterEnv:
         mark(tilt > math.radians(60), TILT)
         mark((self.pos[:, :2].norm(dim=-1) > 3000) | (self.pos[:, 2] > 8000), OOB)
         mark(self.t >= self.world.max_time, TIMEOUT)
+        if self.abort_climb:
+            mark(self.lit & (self.vel[:, 2] > 5.0), TIMEOUT)
         self.code = code
         return newly
 
@@ -430,10 +462,9 @@ class BoosterEnv:
         om = self.omega.clone()
         zb, xb = R[:, :, 2].clone(), R[:, :, 0].clone()
         if noisy:
-            r = r + self._randn(3) * torch.tensor([0.5, 0.5, 0.5], device=self.device, dtype=self.dtype)
-            v = v + self._randn(3) * 0.1
-            om = om + self._randn(3) * math.radians(0.2)
-            zb = zb + self._randn(3) * math.radians(0.3)
+            self._sens = (self._randn(3) * 0.5, self._randn(3) * 0.1,
+                          self._randn(3) * math.radians(0.2), self._randn(3) * math.radians(0.3))
+            r, v, om, zb = r + self._sens[0], v + self._sens[1], om + self._sens[2], zb + self._sens[3]
         sl = lambda x, s: torch.sign(x) * torch.log1p(x.abs() / s)   # compress large ranges
         q = 0.5 * self.rho() * (self.vel - self.wind()).norm(dim=-1) ** 2
         obs = torch.cat([
@@ -466,10 +497,9 @@ class BoosterEnv:
             newly = newly | ev
             self.done = self.done | ev
         phi = self.potential()
-        gamma = 0.99
-        shaping = gamma * phi - self._prev_phi   # final state keeps its potential (no bonus for ending early)
+        shaping = self.shaping_gamma * phi - self._prev_phi   # final state keeps its potential (no bonus for ending early)
         fuel_pen = -2.0 * (self.fuel_used - fuel0) / self.veh.prop_mass
-        rew = shaping + fuel_pen + self._terminal_reward(newly)
+        rew = self.shaping_scale * shaping + fuel_pen + self._terminal_reward(newly)
         self._prev_phi = phi
         ts = self.terminal_state()
         info = {"code": self.code.clone(), "t": self.t.clone(), "fuel_used": self.fuel_used.clone(),
@@ -486,7 +516,20 @@ class BoosterEnv:
 
     # convenience for controllers: full state as a dict of tensors
     def state(self):
+        s = self.true_state()
+        if self.task.noisy_state and self._sens is not None:   # what the flight computer would really have
+            np_, nv, nw, nz = self._sens
+            R = s["R"]
+            z = R[:, :, 2] + nz; z = z / z.norm(dim=-1, keepdim=True)
+            x = R[:, :, 0]; x = x - (x * z).sum(-1, keepdim=True) * z; x = x / x.norm(dim=-1, keepdim=True)
+            s.update(pos=s["pos"] + np_, vel=s["vel"] + nv, omega=s["omega"] + nw,
+                     R=torch.stack([x, torch.linalg.cross(z, x), z], -1), wind=torch.zeros_like(s["wind"]),
+                     mass=self.veh.dry_mass + self.prop_left(), dry_mass=torch.full_like(s["mass"], self.veh.dry_mass))
+            s.pop("quat")
+        return s
+
+    def true_state(self):
         return {"pos": self.pos, "vel": self.vel, "quat": self.quat, "R": quat_to_mat(self.quat),
                 "omega": self.omega, "mass": self.mass, "thrust": self.thrust, "lit": self.lit,
-                "gimbal": self.gimbal, "t": self.t, "target": self.target(), "rho": self.rho(),
+                "gimbal": self.gimbal, "fins": self.fins, "t": self.t, "target": self.target(), "rho": self.rho(),
                 "wind": self.wind(), "dry_mass": self.p["dry_mass"], "ignite_timer": self.ignite_timer}

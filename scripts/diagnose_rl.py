@@ -21,7 +21,7 @@ ap.add_argument("--seed", type=int, default=12345); ap.add_argument("--gammas", 
 ap.add_argument("--betas", default="0.5,1.0")
 a = ap.parse_args()
 gammas = [float(g) for g in a.gammas.split(",")]
-G = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "booster", "tuned_gains.json")))[a.task]["params"]
+G = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results", "tuned_gains_cem.json")))[a.task]["params"]
 
 
 def rollout(policy):

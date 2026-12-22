@@ -1,5 +1,5 @@
 """Fuel-optimality gap: how much more propellant each controller burns than the LCvx optimum
-for the same start (PLAN.md headline metric; Gaudet et al. 2018 reported +18% for PPO).
+for the same start (docs/PLAN.md headline metric; Gaudet et al. 2018 reported +18% for PPO).
 
 The optimum is the free-final-time LCvx solution from the initial state with the true mass and no
 disturbances. LCvx ignores drag, which helps braking, so a controller can come in slightly under it;
@@ -13,7 +13,7 @@ import torch
 from booster.env import BoosterEnv, LANDED
 from booster.controllers import CascadeController, LCvxController, LCvxPlanner
 from booster.evaluate import run_episodes
-from booster.ppo import Agent, PPOConfig
+from booster.policies import load_agent
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--task", default="terminal"); ap.add_argument("--n", type=int, default=60)
@@ -38,8 +38,7 @@ for name, ck in ctrls:
     elif name.startswith("LCvx"):
         c = LCvxController(env.veh, env.world); fn, hook = (lambda e: c(e.state())), c.reset
     else:
-        d = torch.load(ck, map_location="cpu", weights_only=False)
-        ag = Agent(PPOConfig(**{**d["cfg"], "device": "cpu"}), env); ag.load(ck); fn = lambda e: ag(e)
+        ag, _ = load_agent(ck, env); fn = lambda e: ag(e)
     res, _ = run_episodes(env, fn, reset_hook=hook)
     ok = (res["code"].astype(int) == LANDED) & np.isfinite(opt)
     gap = 100 * (res["fuel"][ok] / opt[ok] - 1)

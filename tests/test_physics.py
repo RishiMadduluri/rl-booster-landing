@@ -158,3 +158,100 @@ def test_timestep_halving_converges():
             env.step(act(env, throttle=0.3, gx=0.3, ay=0.2), auto_reset=False)
         finals.append(env.pos[0].clone())
     assert (finals[0] - finals[1]).norm().item() < 1.0
+
+
+def test_estimator_beats_raw_sensors():
+    """The Kalman filter must track the true state better than the raw noisy measurements do."""
+    import json, os
+    from booster.controllers import cascade_from_gains
+    from booster.estimator import StateEstimator
+    g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains.json")))["landing_burn_sensed"]["params"]
+    env = BoosterEnv(64, "landing_burn_sensed", seed=3)
+    c, est = cascade_from_gains(g, env.veh, env.world), StateEstimator(env)
+    raw, fil = [], []
+    for t in range(240):
+        s = env.state(); q = est(s)
+        if t > 60:
+            raw.append((s["pos"] - env.pos).std()); fil.append((q["pos"] - env.pos).std())
+            raw.append(5 * (s["vel"] - env.vel).std()); fil.append(5 * (q["vel"] - env.vel).std())
+        env.step(c(q), auto_reset=False)
+    assert torch.stack(fil).mean() < 0.6 * torch.stack(raw).mean()
+
+
+@pytest.mark.parametrize("aero,wide", [(False, False), (True, False), (False, True)])
+def test_sched_zero_action_is_the_tuned_cascade(aero, wide):
+    import json, os
+    from booster.controllers import cascade_from_gains
+    from booster.estimator import StateEstimator
+    from booster.ppo import Agent, PPOConfig
+    g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains.json")))["landing_burn_sensed"]["params"]
+    g = {**g, "aero": 1.0} if aero else g
+    env = BoosterEnv(16, "landing_burn_sensed", seed=5)
+    ag = Agent(PPOConfig(mode="sched", estimator=True, wind=aero, wide=wide, gains=json.dumps(g)), env)
+    c, est = cascade_from_gains(g, env.veh, env.world), StateEstimator(env, wind=aero)
+    for t in range(200):
+        a = c(est(env.state()))
+        _, ctx = ag.features(env, env.observe(noisy=False))
+        b = ag.to_env_action(torch.zeros(16, ag.act_dim), ctx)
+        assert torch.allclose(a, b, atol=1e-4)
+        env.step(a, auto_reset=False)
+
+
+def test_steering_reverses_at_speed_and_wind_is_estimated():
+    """At 200 m/s the airflow beats the engine, so to move toward the pad the stage must lean away from it."""
+    import math
+    from booster.controllers import CascadeController
+    env = BoosterEnv(1, "landing_burn", seed=1)
+    c = CascadeController(env.veh, env.world, aero=1.0, aero_smooth=0.0, tilt_max=math.radians(12))
+    s = {k: v.clone() for k, v in env.true_state().items()}
+    s["R"], s["wind"], s["lit"] = torch.eye(3).unsqueeze(0), torch.zeros(1, 3), torch.tensor([True])
+    lean = {}
+    for v in (200.0, 30.0):
+        s["vel"] = torch.tensor([[0.0, 0.0, -v]])
+        lean[v] = c.aero_alloc(s, torch.tensor([[1.5, 0.0]]), torch.tensor([14.0]), torch.tensor([1000.0]), s["mass"])[0, 0].item()
+    assert lean[200.0] < 0 < lean[30.0]
+
+
+def test_planner_starts_as_the_tuned_cascade_and_sees_symmetric_views():
+    """Untrained planner = tuned cascade + filter, and mirrored or rotated situations look identical to its network."""
+    import json, math, os
+    from booster.controllers import cascade_from_gains
+    from booster.estimator import StateEstimator
+    from booster.planner import K, Planner
+    g = json.load(open(os.path.join(os.path.dirname(__file__), "..", "booster", "tuned_gains_est.json")))["landing_burn_sensed"]["params"]
+    env = BoosterEnv(16, "landing_burn_sensed", seed=5)
+    P, c, est = Planner(env, g), cascade_from_gains(g, env.veh, env.world), StateEstimator(env)
+    for _ in range(150):
+        a = c(est(env.state()))
+        assert torch.allclose(a, P(env), atol=1e-4)
+        env.step(a, auto_reset=False)
+    s = est(env.state()); w = torch.randn(16, 3); w[:, 2] = 0; w[:, :2] += 1
+    f0, fr = P.features(s, w)
+    for M in (torch.tensor([[math.cos(1.1), -math.sin(1.1), 0], [math.sin(1.1), math.cos(1.1), 0], [0, 0, 1.0]]), torch.diag(torch.tensor([1.0, -1.0, 1.0]))):
+        om_w = (s["R"] @ s["omega"].unsqueeze(-1)).squeeze(-1) @ M.T * (1 if torch.det(M) > 0 else -1)
+        R2 = s["R"].clone(); R2[:, :, 2] = s["R"][:, :, 2] @ M.T
+        x = torch.linalg.cross(torch.tensor([[0.0, 1.0, 0.0]]).expand(16, 3), R2[:, :, 2]); x = x / x.norm(dim=-1, keepdim=True)
+        R2 = torch.stack([x, torch.linalg.cross(R2[:, :, 2], x), R2[:, :, 2]], -1)
+        s2 = {**s, "pos": s["pos"] @ M.T, "vel": s["vel"] @ M.T, "target": s["target"] @ M.T, "dist": s["dist"] @ M.T, "R": R2,
+              "omega": (R2.transpose(-1, -2) @ om_w.unsqueeze(-1)).squeeze(-1)}
+        f2 = P.features(s2, w @ M.T)[0]
+        assert torch.allclose(f0, f2, atol=1e-3)
+    u = torch.rand(16, K) * 2 - 1
+    assert torch.allclose(P.world(P.canon(u, fr), fr), u, atol=1e-5)
+
+
+def test_checkpoints_of_both_trainers_load_and_fly():
+    """load_agent must pick the trainer that wrote the checkpoint."""
+    import os
+    from booster.policies import load_agent
+    root = os.path.join(os.path.dirname(__file__), "..", "runs")
+    for run, module in (("landing_burn_gains_s0", "booster.ppo_chunked"), ("terminal_flatbc_s0", "booster.ppo_chunked"),
+                        ("landing_burn_residual_b1_g999", "booster.ppo_chunked"), ("terminal_residual_s0", "booster.ppo")):
+        env = make("terminal", n=4)
+        agent, _ = load_agent(os.path.join(root, run, "last.pt"), env)
+        assert type(agent).__module__ == module
+        env.reset()
+        for _ in range(25):
+            a = agent(env)
+            assert a.shape == (4, env.act_dim) and torch.isfinite(a).all()
+            env.step(a)

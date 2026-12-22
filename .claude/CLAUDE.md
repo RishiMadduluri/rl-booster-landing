@@ -1,9 +1,9 @@
 # CLAUDE.md — booster-landing
 
-Context for Claude Code sessions working in this repo. Read this first, then PLAN.md for milestones.
+Context for Claude Code sessions working in this repo. Read this first, then docs/PLAN.md for milestones.
 
 ## Goal
-A 3-D, 6-DoF simulation of a Falcon 9-class first stage doing its landing burn (and a Super Heavy-style tower catch), where an RL policy learns to land on its own, scored honestly against the classical stack SpaceX-style vehicles actually use: convex-optimisation guidance (lossless convexification, CVXGEN lineage) plus thrust-vector, grid-fin and RCS attitude control. Background and sources: RESEARCH.md.
+A 3-D, 6-DoF simulation of a Falcon 9-class first stage doing its landing burn (and a Super Heavy-style tower catch), where an RL policy learns to land on its own, scored honestly against the classical stack SpaceX-style vehicles actually use: convex-optimisation guidance (lossless convexification, CVXGEN lineage) plus thrust-vector, grid-fin and RCS attitude control. Background and sources: docs/RESEARCH.md.
 
 ## Layout
 ```
@@ -11,7 +11,9 @@ booster/params.py        Vehicle / World / Task dataclasses, curriculum TASKS (d
 booster/env.py           BoosterEnv: batched PyTorch 6-DoF env (CPU or CUDA), 23-D obs, 7-D action, reward
 booster/mujoco_env.py    MujocoBoosterEnv: same forces via xfrc_applied, MuJoCo integration + legs/deck/tower contact
 booster/controllers.py   CascadeController (batched), LCvxPlanner + LCvxController (cvxpy, CLARABEL)
-booster/ppo.py           PPO (flat or residual), resumable
+booster/ppo.py           PPO (flat, residual, guided, sched), resumable
+booster/ppo_chunked.py   earlier PPO variants: action chunks, gains mode, cloning warm start, reverse curriculum
+booster/policies.py      load_agent (any RL checkpoint) and make_policy
 booster/evaluate.py      run_episodes, Wilson CIs, failure breakdown
 booster/viewer_template.html   three.js replay template
 scripts/train.py | evaluate.py | render.py | mujoco_view.py | bench.py
@@ -69,9 +71,10 @@ python scripts/mujoco_view.py --task catch
 - On HPC3, Blender is not a module: download the Linux tarball from blender.org into $HOME and render on a GPU node with `--engine CYCLES` or EEVEE; split long cuts across array tasks with `--edl`.
 
 ## RL lessons so far
-- Cross-entropy search over the cascade's ~14 gains beat every PPO variant on landing_burn (74.4% vs ~42%). Start RL from `booster/tuned_gains.json`.
+- Cross-entropy search over the cascade's ~14 gains beat every PPO variant on landing_burn (74.4% vs ~42%). Start RL from the tuned cascade. That search's gains are in `results/tuned_gains_cem.json`; `booster/tuned_gains.json` now holds the later GPU search behind the final results.
 - BC + DAgger gets a flat policy to ~29% on terminal, and plain PPO fine-tuning then destroys it: add a BC or KL term to the teacher before trying again.
-- Action chunking (`--chunk K`) makes each decision span K steps with gamma**K; use it with `--mode gains`.
+- Action chunking (`--chunked --chunk K`, `booster/ppo_chunked.py`) makes each decision span K steps with gamma**K; use it with `--mode gains`.
 - Reward horizon check (`scripts/diagnose_rl.py`, results/diagnose_rl.json): at 20 Hz control with gamma 0.99 the last step of a ~30 s landing burn keeps 0.2-0.5% of its weight, and the discounted return from t=0 ranks the search-tuned cascade (74.4% success) slightly BELOW the hand-tuned one (41.8%): 3.87 vs 3.95. At gamma 0.999 it ranks them correctly (49.5 vs 36.4). Use `--gamma 0.999` on landing_burn and catch.
 - Residual expressibility: carrying the tuned-minus-hand-tuned action difference through the residual interface gives 52% with beta 0.5 (clipped on 75% of steps) and 72% with beta 1.0. The earlier residual runs used beta 0.5, so they could not even represent the fix. Use beta 1.0 or build the residual on the tuned cascade.
-- Coordination: an HPC3 session trains RL on top of the tuned cascade. Pull before starting a run and log each run in results/ so the work isn't duplicated.
+- Final result (results/final/README.md): `--mode sched` in `booster/ppo.py`, a policy that adjusts the tuned cascade's settings once a second, beats the best classical controller on landing and catch.
+- Pull before starting a run and log each run in results/ so the work isn't duplicated.

@@ -1,4 +1,4 @@
-"""PLAN.md M1: tune the cascade's gains fairly, on TRAINING starts only, then report on held-out starts.
+"""docs/PLAN.md M1: tune the cascade's gains fairly, on TRAINING starts only, then report on held-out starts.
 
 Cross-entropy search (a simple CMA-ES cousin) over the gains, scored by landing rate on training seeds.
   python scripts/tune_cascade.py --task landing_burn --iters 8 --pop 16 --n 256

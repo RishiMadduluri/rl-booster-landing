@@ -1,0 +1,302 @@
+diff -ru a/scripts/make_video.py b/scripts/make_video.py
+--- a/scripts/make_video.py	2026-12-21 23:50:16
++++ b/scripts/make_video.py	2026-12-22 05:05:22
+@@ -50,9 +50,10 @@
+     resume = len(args) > 8 and args[8]
+     seg0 = args[9] if len(args) > 9 else t0
+     os.makedirs(os.path.dirname(prefix), exist_ok=True)
+-    cmd = ["xvfb-run", "-a", "blender", "-b", "-noaudio", "--python", SCENE, "--", "--traj", traj, "--camera", cam,
++    mac = sys.platform == "darwin"      # Blender 5 on a Mac: no virtual display; its sky is brighter
++    cmd = (["/Applications/Blender.app/Contents/MacOS/Blender"] if mac else ["xvfb-run", "-a", "blender"]) + ["-b", "-noaudio", "--python", SCENE, "--", "--traj", traj, "--camera", cam,
+            "--start", f"{t0:.4f}", "--end", f"{t1:.4f}", "--fps", str(fps), "--res", res, "--samples", str(samples),
+-           "--out", prefix, "--seg-start", f"{seg0:.4f}"] + (["--resume"] if resume else [])
++           "--out", prefix, "--seg-start", f"{seg0:.4f}"] + (["--resume"] if resume else []) + (["--sky", "0.1", "--sun", "3"] if mac else [])
+     r = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+     if "DONE" not in r.stdout:
+         sys.stderr.write(r.stdout[-2000:] + r.stderr[-2000:])
+@@ -62,6 +63,8 @@
+ 
+ # ------------------------------------------------------------------ overlay
+ def font(size, bold=False):
++    if sys.platform == "darwin":
++        return ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", size, index=1 if bold else 0)
+     for f in (["DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"] if bold else ["DejaVuSans.ttf", "LiberationSans-Regular.ttf"]):
+         for d in ("/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/truetype/liberation"):
+             p = os.path.join(d, f)
+@@ -201,7 +204,7 @@
+         tw = d.textlength(clock, font=self.f_mid)
+         d.text((cx - tw / 2, cy - R + int(10 * s)), clock, font=self.f_mid, fill=white)
+         lab = {"onboard_top": "ONBOARD", "onboard_engine": "ONBOARD", "chase": "CHASE", "cine": "CHASE", "deck": "DECK CAM",
+-               "tracker": "TRACKING", "tower": "TOWER CAM", "arm": "ARM CAM", "catch_wide": "TOWER WIDE", "aerial": "AERIAL"}.get(cam, cam.upper())
++               "tracker": "TRACKING", "tower": "TOWER CAM", "arm": "ARM CAM", "catch_wide": "TOWER WIDE", "catch_close": "TOWER CAM", "cine_wide": "CHASE", "aerial": "AERIAL"}.get(cam, cam.upper())
+         m = int(0.05 * H)                        # 5% safe margins, labels on a dark backing
+         for txt, x_right in ((lab, True), ("SIMULATION", False)):
+             tw = d.textlength(txt, font=self.f_lab); pad = int(7 * s)
+@@ -211,9 +214,10 @@
+         ev = self.D["events"]
+         if ev.get("captured") is not None and t >= ev["captured"]:   # after a catch: what is happening now
+             msg = "BOOSTER CAPTURED" + ("  ·  ENGINES OFF" if ev.get("shutdown") and t >= ev["shutdown"] else "")
+-            tw = d.textlength(msg, font=self.f_banner); y = int(0.16 * H)
+-            d.rounded_rectangle((W / 2 - tw / 2 - 20 * s, y - 12 * s, W / 2 + tw / 2 + 20 * s, y + 40 * s), int(6 * s), fill=(0, 0, 0, 120))
+-            d.text((W / 2 - tw / 2, y), msg, font=self.f_banner, fill=(255, 255, 255, 240))
++            tw = d.textlength(msg, font=self.f_banner); y = int(0.05 * H)
++            x = int(0.06 * W); y = int(0.42 * H) if self.D.get("catch") else y      # clear space beside the tower
++            d.rounded_rectangle((x - 20 * s, y - 12 * s, x + tw + 20 * s, y + 40 * s), int(6 * s), fill=(0, 0, 0, 130))
++            d.text((x, y), msg, font=self.f_banner, fill=(255, 255, 255, 240))
+         return Image.alpha_composite(im, layer).convert("RGB")
+ 
+ 
+@@ -272,7 +276,7 @@
+         shutil.copy(last, os.path.join(final, f"{idx:05d}.png")); idx += 1
+     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", os.path.join(final, "%05d.png"),
+-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "slow", "-movflags", "+faststart", a.out], check=True)
++                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "slow", "-movflags", "+faststart", a.out], check=True)
+     print("WROTE", a.out, idx, "frames")
+ 
+ 
+diff -ru a/video/blender_scene_v2.py b/video/blender_scene_v2.py
+--- a/video/blender_scene_v2.py	2026-12-21 23:50:16
++++ b/video/blender_scene_v2.py	2026-12-22 05:05:22
+@@ -16,6 +16,7 @@
+ def arg(name, default):
+     return argv[argv.index(name) + 1] if name in argv else default
+ TRAJ = arg("--traj", "video/traj/landing.json"); CAM = arg("--camera", "chase")
++CATCH_ = "catch" in TRAJ
+ FPS = int(arg("--fps", "30")); RES = arg("--res", "960x540"); OUT = arg("--out", "/tmp/frames/f_")
+ T0 = float(arg("--start", "0")); T1 = float(arg("--end", "1e9")); ENGINE = arg("--engine", "BLENDER_EEVEE")
+ SAMPLES = int(arg("--samples", "16")); SEED = int(arg("--seed", "3"))
+@@ -23,11 +24,16 @@
+ D = json.load(open(TRAJ)); F = D["frames"]; V = D["vehicle"]
+ T1 = min(T1, F[-1]["t"])
+ 
++def _fc(o):      # Blender 5: curves live in the action's channel bag
++    ad = o.animation_data; act = ad.action
++    if hasattr(act, "fcurves"): return act.fcurves
++    return act.layers[0].strips[0].channelbag(ad.action_slot).fcurves
+ bpy.ops.wm.read_factory_settings(use_empty=True)
+ sc = bpy.context.scene
+ sc.render.engine = ENGINE
+ sc.render.fps = FPS
+ w, h = map(int, RES.split("x")); sc.render.resolution_x, sc.render.resolution_y = w, h
++ASP = max(1.0, 0.9 * sc.render.resolution_x / sc.render.resolution_y)      # wide frames are short: step back so the whole stage fits
+ sc.render.film_transparent = False
+ # AgX rolls bright steel off gently instead of clipping it to white (Filmic blew the stainless out)
+ try:
+@@ -35,9 +41,12 @@
+ except TypeError:
+     sc.view_settings.view_transform = "Filmic"; sc.view_settings.look = "Medium High Contrast"
+ if ENGINE == "BLENDER_EEVEE":
+-    e = sc.eevee; e.taa_render_samples = SAMPLES; e.use_bloom = True; e.bloom_threshold = 3.0; e.bloom_intensity = 0.10
+-    e.bloom_radius = 7.0; e.use_ssr = True; e.use_soft_shadows = True; e.shadow_cascade_size = "2048"; e.use_gtao = True
+-    e.use_motion_blur = True; e.motion_blur_shutter = 0.4
++    e = sc.eevee
++    for k, v in dict(taa_render_samples=SAMPLES, use_bloom=True, bloom_threshold=3.0, bloom_intensity=0.10, bloom_radius=7.0, use_ssr=True, use_soft_shadows=True,
++                     shadow_cascade_size="2048", use_gtao=True, use_raytracing=True, use_shadows=True).items():
++        if hasattr(e, k): setattr(e, k, v)
++    (sc.render if hasattr(sc.render, "use_motion_blur") else e).use_motion_blur = True
++    (sc.render if hasattr(sc.render, "motion_blur_shutter") else e).motion_blur_shutter = 0.4
+ else:
+     sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = False
+ 
+@@ -49,7 +58,7 @@
+     if emit:
+         b.inputs["Emission Color"].default_value = (*emit, 1); b.inputs["Emission Strength"].default_value = strength
+     if alpha < 1:
+-        b.inputs["Alpha"].default_value = alpha; m.blend_method = "BLEND"; m.shadow_method = "NONE"
++        b.inputs["Alpha"].default_value = alpha; m.blend_method = "BLEND"; (setattr(m, "shadow_method", "NONE") if hasattr(m, "shadow_method") else None)
+     return m
+ 
+ def soot_paint():
+@@ -80,37 +89,44 @@
+ 
+ # ------------------------------------------------------------------ world: sky, sun, sea
+ world = bpy.data.worlds.new("sky"); sc.world = world; world.use_nodes = True
+-wn = world.node_tree.nodes; sky = wn.new("ShaderNodeTexSky"); sky.sky_type = "NISHITA"
++wn = world.node_tree.nodes; sky = wn.new("ShaderNodeTexSky"); sky.sky_type = "MULTIPLE_SCATTERING" if bpy.app.version >= (5, 0, 0) else "NISHITA"
+ sky.sun_elevation = math.radians(22); sky.sun_rotation = math.radians(205); sky.altitude = 30; sky.air_density = 1.0
+-sky.dust_density = 0.8; sky.ozone_density = 1.0
+-world.node_tree.links.new(sky.outputs[0], wn["Background"].inputs[0]); wn["Background"].inputs[1].default_value = 0.35
++setattr(sky, "aerosol_density" if hasattr(sky, "aerosol_density") else "dust_density", 0.8); sky.ozone_density = 1.0
++world.node_tree.links.new(sky.outputs[0], wn["Background"].inputs[0]); wn["Background"].inputs[1].default_value = float(arg("--sky", "0.35"))
+ sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); sc.collection.objects.link(sun)
+-sun.data.energy = 3.5; sun.data.angle = math.radians(1.0)
++sun.data.energy = float(arg("--sun", "3.5")); sun.data.angle = math.radians(1.0)
+ sun.rotation_euler = Euler((math.radians(90 - 22), 0, math.radians(205 + 180)), "XYZ")
+ seam = bpy.data.materials.new("sea"); seam.use_nodes = True; nt = seam.node_tree; b = nt.nodes["Principled BSDF"]
+ b.inputs["Base Color"].default_value = (0.006, 0.02, 0.035, 1); b.inputs["Roughness"].default_value = 0.12
+-wave = nt.nodes.new("ShaderNodeTexWave"); wave.inputs["Scale"].default_value = 0.02; wave.inputs["Distortion"].default_value = 6
+-nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.15
+-mixb = nt.nodes.new("ShaderNodeMath"); mixb.operation = "ADD"
+-nt.links.new(wave.outputs["Fac"], mixb.inputs[0]); nt.links.new(nz.outputs["Fac"], mixb.inputs[1])
+-bump = nt.nodes.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.25
+-nt.links.new(mixb.outputs[0], bump.inputs["Height"]); nt.links.new(bump.outputs[0], b.inputs["Normal"])
+-sea = add_mesh(bpy.ops.mesh.primitive_plane_add, "sea", seam, size=40000, location=(0, 0, -4.4))
++# swell in world metres, fading with distance so the far sea stays calm instead of shimmering
++gp = nt.nodes.new("ShaderNodeNewGeometry"); nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.035; nz.inputs["Detail"].default_value = 5
++nt.links.new(gp.outputs["Position"], nz.inputs["Vector"])
++cd = nt.nodes.new("ShaderNodeCameraData"); fd = nt.nodes.new("ShaderNodeMapRange"); fd.interpolation_type = "SMOOTHSTEP"
++for k_, v_ in (("From Min", 200), ("From Max", 5000), ("To Min", 0.55), ("To Max", 0.0)): fd.inputs[k_].default_value = v_
++nt.links.new(cd.outputs["View Distance"], fd.inputs["Value"])
++bump = nt.nodes.new("ShaderNodeBump"); bump.inputs["Distance"].default_value = 3.0
++nt.links.new(fd.outputs[0], bump.inputs["Strength"]); nt.links.new(nz.outputs["Fac"], bump.inputs["Height"]); nt.links.new(bump.outputs[0], b.inputs["Normal"])
++sea = add_mesh(bpy.ops.mesh.primitive_plane_add, "sea", seam, size=6000000 if CAM == "cine_wide" else 500000, location=(0, 0, -6.5))
++sea.visible_shadow = False
+ if not D["catch"]:   # a patch of simulated ocean with foam around the drone ship, blended into the far sea
+     ocm = bpy.data.materials.new("ocean"); ocm.use_nodes = True; on = ocm.node_tree; ob = on.nodes["Principled BSDF"]
+     ob.inputs["Base Color"].default_value = (0.006, 0.02, 0.035, 1); ob.inputs["Roughness"].default_value = 0.12
+     at = on.nodes.new("ShaderNodeAttribute"); at.attribute_name = "foam"
+-    fr = on.nodes.new("ShaderNodeMapRange"); fr.inputs["From Min"].default_value = 0.95; fr.inputs["From Max"].default_value = 2.5
++    fr = on.nodes.new("ShaderNodeMapRange"); fr.inputs["From Min"].default_value = 0.95; fr.inputs["From Max"].default_value = 2.5; fr.inputs["To Max"].default_value = 0.0      # foam off: on this mesh it drew angular patches
+     on.links.new(at.outputs["Fac"], fr.inputs["Value"])
+     mx = on.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[6].default_value = (0.006, 0.02, 0.035, 1); mx.inputs[7].default_value = (0.75, 0.78, 0.8, 1)
+     on.links.new(fr.outputs[0], mx.inputs[0]); on.links.new(mx.outputs[2], ob.inputs["Base Color"])
++    gp = on.nodes.new("ShaderNodeNewGeometry"); ln = on.nodes.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; on.links.new(gp.outputs["Position"], ln.inputs[0])
++    fa = on.nodes.new("ShaderNodeMapRange"); fa.interpolation_type = "SMOOTHSTEP"      # fade the patch out before its square edge
++    for k_, v_ in (("From Min", 300), ("From Max", 780), ("To Min", 1.0), ("To Max", 0.0)): fa.inputs[k_].default_value = v_
++    on.links.new(ln.outputs["Value"], fa.inputs["Value"]); on.links.new(fa.outputs[0], ob.inputs["Alpha"])
+     bpy.ops.mesh.primitive_plane_add(size=2, location=(0, 0, -4.0)); oc = bpy.context.active_object; oc.name = "ocean"
+     om = oc.modifiers.new("ocean", "OCEAN"); om.geometry_mode = "GENERATE"; om.size = 1.0; om.spatial_size = 160
+-    om.repeat_x = om.repeat_y = 4; om.resolution = 7; om.wave_scale = 0.55; om.choppiness = 1.1; om.wind_velocity = 11
++    om.repeat_x = om.repeat_y = 10; om.resolution = 7; om.wave_scale = 0.55; om.choppiness = 1.1; om.wind_velocity = 11
+     om.use_foam = True; om.foam_layer_name = "foam"; om.foam_coverage = 0.0; om.damping = 0.4
+-    oc.location = (-320, -320, -4.0); oc.data.materials.append(ocm)
+-    om.time = 0.0; om.keyframe_insert("time", frame=1); om.time = (T1 - T0); om.keyframe_insert("time", frame=int(round((T1 - T0) * FPS)) + 1)
+-    for fc in oc.animation_data.action.fcurves:
++    oc.location = (-800, -800, -4.0); oc.data.materials.append(ocm)
++    om.time = T0; om.keyframe_insert("time", frame=1); om.time = T1; om.keyframe_insert("time", frame=int(round((T1 - T0) * FPS)) + 1)
++    for fc in _fc(oc):
+         for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+     bpy.ops.object.shade_smooth()
+ 
+@@ -245,7 +261,7 @@
+     nt.links.new(tc.outputs["Generated"], sep.inputs[0]); nt.links.new(sep.outputs["Z"], ramp.inputs[0])
+     ramp.color_ramp.elements[0].color = (1 - alpha, 1 - alpha, 1 - alpha, 1); ramp.color_ramp.elements[1].color = (1, 1, 1, 1)
+     nt.links.new(ramp.outputs[0], mix.inputs[0]); nt.links.new(em.outputs[0], mix.inputs[1]); nt.links.new(tr.outputs[0], mix.inputs[2])
+-    nt.links.new(mix.outputs[0], out.inputs[0]); m.blend_method = "BLEND"; m.shadow_method = "NONE"
++    nt.links.new(mix.outputs[0], out.inputs[0]); m.blend_method = "BLEND"; (setattr(m, "shadow_method", "NONE") if hasattr(m, "shadow_method") else None)
+     return m
+ methalox = KIND == "superheavy"
+ cm = plume_mat("core", (0.75, 0.7, 1.0) if methalox else (1.0, 0.85, 0.6), 30 if methalox else 40, 0.05)
+@@ -266,7 +282,7 @@
+ inv = sn.nodes.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.0; sn.links.new(lw.outputs["Facing"], inv.inputs[1])
+ pw = sn.nodes.new("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 2.2; sn.links.new(inv.outputs[0], pw.inputs[0])
+ ml = sn.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; ml.inputs[1].default_value = 0.26; sn.links.new(pw.outputs[0], ml.inputs[0])
+-sn.links.new(ml.outputs[0], sb.inputs["Alpha"]); smokem.blend_method = "BLEND"; smokem.shadow_method = "NONE"; smokem.show_transparent_back = False
++sn.links.new(ml.outputs[0], sb.inputs["Alpha"]); smokem.blend_method = "BLEND"; (setattr(smokem, "shadow_method", "NONE") if hasattr(smokem, "shadow_method") else None); smokem.show_transparent_back = False
+ cloudtex = bpy.data.textures.new("cloud", "CLOUDS"); cloudtex.noise_scale = 0.6
+ PUFFS = []
+ for i in range(14):
+@@ -318,14 +334,15 @@
+     rig.location = pos; rig.rotation_quaternion = q
+     rig.keyframe_insert("location", frame=f); rig.keyframe_insert("rotation_quaternion", frame=f)
+     gim.rotation_euler = Euler((gx, gy, 0), "XYZ"); gim.keyframe_insert("rotation_euler", frame=f)
+-    flick = 1 + 0.07 * math.sin(t * 61.0) + 0.04 * random.random()
++    flick = 1 + 0.07 * math.sin(t * 61.0) + 0.04 * math.sin(t * 97.0 + 1.3)      # same in every render process
+     Lc = (5 + 22 * thr) * flick if thr > 0.02 else 0.001
+     z0 = HND["plume_z0"]
+     for core, sheath in PL:
+-        core.scale = (1 + 0.3 * thr, 1 + 0.3 * thr, Lc); core.location = (0, 0, z0 - Lc / 2)
++        core.scale = (1 + 0.3 * thr, 1 + 0.3 * thr, Lc * 0.6); core.location = (0, 0, z0 - Lc * 0.3)      # ends inside the sheath, no stub at the tip
+         sheath.scale = (1 + 0.6 * thr, 1 + 0.6 * thr, Lc * 0.8); sheath.location = (0, 0, z0 - Lc * 0.4)
+         for o in (core, sheath):
+             o.keyframe_insert("scale", frame=f); o.keyframe_insert("location", frame=f)
++            o.hide_render = thr <= 0.02; o.keyframe_insert("hide_render", frame=f)      # no glowing disc while the engine is off
+     glow.data.energy = 8e4 * thr * flick; glow.data.keyframe_insert("energy", frame=f)
+     lt = D["events"].get("legs")    # legs swing out over ~2 s from the logged deploy time
+     dep = 0.0 if lt is None else min(max((t - lt) / 2.2, 0), 1)
+@@ -339,7 +356,7 @@
+     hgt = max(nz.z, 0.0); reach = 6 + 26 * thr
+     s = max(0.0, 1 - hgt / max(reach, 1e-3)) * thr if not D["catch"] else 0.0
+     splash.location = (nz.x, nz.y, 0.5); splash.scale = (2 + 26 * s, 2 + 26 * s, 0.6 + 1.5 * s)
+-    splash.hide_render = s < 0.02
++    splash.hide_render = ASP > 1.3 or s < 0.02 or abs(nz.x) > 44 or abs(nz.y) > 25      # the glow is on the deck, not on open water
+     splash.keyframe_insert("location", frame=f); splash.keyframe_insert("scale", frame=f); splash.keyframe_insert("hide_render", frame=f)
+     for sd_, j in SHOCK:
+         zz = z0 - (1.2 + 1.5 * j) * (0.6 + 0.6 * thr)
+@@ -365,13 +382,14 @@
+ 
+ # ------------------------------------------------------------------ cameras
+ cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+-cam.data.clip_start = 0.1; cam.data.clip_end = 30000; cam.data.sensor_width = 36
++cam.data.clip_start = 0.1; cam.data.clip_end = 4000000 if CAM == "cine_wide" else 400000; cam.data.sensor_width = 36
+ def look(cam_pos, target, up=Vector((0, 0, 1)), roll=0.0):
+     d = (target - cam_pos).normalized()
+     rot = d.to_track_quat("-Z", "Y")
+     if roll: rot = rot @ Quaternion((0, 0, 1), roll)
+     return rot
+ cam.rotation_mode = "QUATERNION"
++LOW = Vector((0, 0, -7.0 if ASP > 1.3 else -6.0))                     # aim lower, so the stage sits above the readouts
+ prev_q = None; prev_pos = None
+ OB_AZ = math.radians(float(arg("--onboard-az", "0" if KIND == "superheavy" else "45")))
+ TRACK = Vector((-1500, 1100, 8))
+@@ -414,16 +432,18 @@
+         want = look(cp, Vector((pos.x * 0.45, pos.y * 0.45, min(max(pos.z * 0.5, 9.0), 230.0))))
+         cq = want if prev_q is None else prev_q.slerp(want, 0.1)
+         cam.rotation_quaternion = cq; prev_q = cq.copy()
+-    elif CAM == "cine":
++    elif CAM in ("cine", "cine_wide"):
++        far = ASP if CAM == "cine_wide" else 1.0
+         # slow orbit that tightens as the stage comes down; long lens, heavy smoothing
+         if D["catch"]:     # stay on the open side, away from the tower
+             th_ = math.radians(150 + 1.6 * (t - SEG0)); dist = 95 + 0.05 * max(alt, 0)
++            th_ += math.radians(28) if CAM == "cine_wide" and CATCH_ else 0.0
+         else:
+             th_ = math.radians(-60 + 2.2 * (t - SEG0)); dist = 70 + 0.05 * max(alt, 0)
+-        want = pos + Vector((dist * math.cos(th_), dist * math.sin(th_), -6 + 0.02 * max(alt, 0)))
++        dist *= far; want = pos + Vector((dist * math.cos(th_), dist * math.sin(th_), -6 + 0.02 * max(alt, 0)))
+         want.z = max(want.z, 4.0)
+         cp = want if prev_pos is None else prev_pos.lerp(want, 0.08)
+-        cam.data.lens = 50; cam.location = cp; cam.rotation_quaternion = look(cp, pos + Vector((0, 0, -6)))
++        cam.data.lens = 29 if CAM == "cine_wide" else 50; cam.location = cp; cam.rotation_quaternion = look(cp, pos + (LOW if CAM == "cine_wide" else Vector((0, 0, -6))))
+         prev_pos = cp.copy()
+     elif CAM == "chase":
+         off = Vector((75, -95, 18 if alt > 200 else 10))
+@@ -433,16 +453,23 @@
+         prev_pos = cp.copy()
+     elif CAM == "deck":
+         cp = Vector((36, -21, 2.4)); cam.location = cp; cam.data.lens = 16
+-        tgt = Vector((pos.x * 0.55, pos.y * 0.55, max(pos.z - 8, 14) * 0.8))
++        tgt = Vector((pos.x * 0.8, pos.y * 0.8, max(pos.z + 1, 18)))
+         since = t - td_t
+         j = Vector((smooth_noise(t, 0.9), smooth_noise(t, 2.3), 0)) * (0.012 * (1.2 - since) if 0 < since < 1.2 else 0)
+         cam.rotation_quaternion = look(cp, tgt) @ Quaternion(Vector((1, 0, 0)), j.x) @ Quaternion(Vector((0, 1, 0)), j.y)
+     elif CAM == "tracker":
+         dist = (pos - TRACK).length; cam.location = TRACK
+         cam.data.lens = max(35, min(2400, 36 * dist / 130))     # keep ~130 m of sky across the frame
+-        want = look(TRACK, pos)
+-        cq = want if prev_q is None else prev_q.slerp(want, 0.18)
++        want = look(TRACK, pos + Vector((0, 0, -9)))
++        cq = want if prev_q is None else prev_q.slerp(want, 0.6)
+         cam.rotation_quaternion = cq; prev_q = cq.copy()
++    elif CAM == "catch_close":
++        # level with the arms on the open side, close enough to see the stage meet them
++        tx, ty = D["tower_xy"]; ch = D["catch_height"]
++        cp = Vector((tx - 66.0 * ASP ** 0.6, ty - 70.0 * ASP ** 0.6, ch + 9.0)); cam.location = cp; cam.data.lens = 36
++        want = look(cp, Vector((tx + 2.0, ty, ch - (18.0 if ASP > 1.3 else 12.0))).lerp(pos, 0.25))
++        cq = want if prev_q is None else prev_q.slerp(want, 0.08)
++        cam.rotation_quaternion = cq; prev_q = cq.copy()
+     elif CAM == "catch_wide":
+         # exterior three-quarter view from the open side: the tower top, both arms and the stage all in frame,
+         # held through the arms closing, the catch, shutdown and settling
+@@ -471,7 +498,7 @@
+ 
+ for o in bpy.data.objects:   # step the keyframes linearly: they already come at the video frame rate
+     if o.animation_data and o.animation_data.action:
+-        for fc in o.animation_data.action.fcurves:
++        for fc in _fc(o):
+             for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+ sc.render.image_settings.file_format = "PNG"
+ if "--resume" in argv:          # keep frames already on disk (a render interrupted part way)
+diff -ru a/video/vehicles_blender.py b/video/vehicles_blender.py
+--- a/video/vehicles_blender.py	2026-12-21 23:50:16
++++ b/video/vehicles_blender.py	2026-12-22 05:05:22
+@@ -169,7 +169,7 @@
+     for o in parts: o.select_set(True)
+     bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); lat = bpy.context.active_object
+     bpy.ops.mesh.primitive_cube_add(size=1); clip = bpy.context.active_object; clip.scale = (W * 0.99, D * 1.5, H * 0.99)
+-    m = lat.modifiers.new("clip", "BOOLEAN"); m.operation = "INTERSECT"; m.object = clip; m.solver = "FAST"
++    m = lat.modifiers.new("clip", "BOOLEAN"); m.operation = "INTERSECT"; m.object = clip; m.solver = "FLOAT" if bpy.app.version >= (5, 0, 0) else "FAST"
+     bpy.context.view_layer.objects.active = lat; bpy.ops.object.modifier_apply(modifier="clip"); bpy.data.objects.remove(clip)
+     fr = max(W, H) * frame_frac; frames = []
+     for (sx, sz, x, z) in ((W, fr, 0, H / 2), (W, fr, 0, -H / 2), (fr, H, W / 2, 0), (fr * 1.8, H * 1.05, -W / 2, 0)):
