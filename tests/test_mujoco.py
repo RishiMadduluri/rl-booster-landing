@@ -2,6 +2,7 @@
 import math
 import pytest
 import torch
+from booster.env import quat_to_mat
 
 mujoco = pytest.importorskip("mujoco")
 from booster.env import BoosterEnv, LANDED, TD_FAIL, TIPPED
@@ -54,3 +55,21 @@ def test_fast_sideways_touchdown_is_not_a_landing():
         if done[0]:
             break
     assert done[0] and info["code"][0].item() in (TD_FAIL, TIPPED)
+
+
+@pytest.mark.parametrize("task", ["landing_burn", "catch"])
+def test_acceleration_follows_the_burned_mass(task):
+    """Thrust on a lighter stage must accelerate it more; MuJoCo caches the mass matrix, so this once stayed at full mass."""
+    env = MujocoBoosterEnv(2, task, seed=3)
+    env.mass = env.mass * torch.tensor([1.0, 0.7], dtype=env.dtype)
+    F = torch.tensor([[2e4, -1e4, 9e5]] * 2, dtype=env.dtype)
+    tau = torch.tensor([[1e5, 5e4, 2e3]] * 2, dtype=env.dtype)
+    env.omega[:] = 0
+    for i, d in enumerate(env.datas):
+        d.qvel[3:6] = 0
+    v0, R = env.vel.clone(), quat_to_mat(env.quat)
+    env._integrate(R, F, tau, torch.zeros(2, dtype=env.dtype), torch.ones(2, dtype=env.dtype))
+    acc = F / env.mass.unsqueeze(-1); acc[:, 2] -= env.world.g
+    assert torch.allclose((env.vel - v0) / env.world.dt, acc, atol=1e-3)
+    I = env.mass.unsqueeze(-1) * torch.tensor([env.kt, env.kt, env.ka], dtype=env.dtype)
+    assert torch.allclose(env.omega / env.world.dt, tau / I, rtol=1e-3)

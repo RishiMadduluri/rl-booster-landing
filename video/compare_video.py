@@ -61,7 +61,10 @@ for k in range(n - k0 + hold):
     canvas = Image.new("RGB", (W, H), (8, 14, 22)); d = ImageDraw.Draw(canvas)
     if a.title:
         d.text((24, 12), a.title, font=fT, fill=(235, 240, 245))
-        d.text((24, 60), f"Goal: touch down inside the inner {flights[0]['D']['pad_radius']:.0f} m ring, upright and slow. Same wind, sensor noise and rocket for both.", font=fS, fill=(170, 182, 196))
+        D0 = flights[0]["D"]
+        goal = ("Goal: bring the catch pins down onto the arms within 1 m of centre, slow and upright, without touching the tower."
+                if D0.get("catch") else f"Goal: touch down inside the inner {D0['pad_radius']:.0f} m ring, upright and slow.")
+        d.text((24, 60), goal + " Same wind, sensor noise and rocket for both.", font=fS, fill=(170, 182, 196))
     for i, f in enumerate(flights):
         im = Image.open(os.path.join(f["work"], f"{kk:05d}.png")).convert("RGB")
         canvas.paste(im, (i * PW, 110))
@@ -74,11 +77,20 @@ for k in range(n - k0 + hold):
         alt = max(st["pos"][2] - f["D"]["vehicle"]["l_bottom"], 0)
         miss = math.hypot(st["pos"][0], st["pos"][1])
         pd.rectangle((x0, 110 + PH - 56, x0 + PW, 110 + PH), fill=(0, 0, 0, 120))
-        pd.text((x0 + 18, 110 + PH - 44), f"{spd:,.0f} km/h    {alt:,.0f} m up    {miss:.0f} m from pad centre", font=fS, fill=(230, 236, 242, 235))
+        if f["D"].get("catch"):
+            pin = st["pos"][2] + f["D"]["pin_height"] - f["D"]["catch_height"]
+            line = f"{spd:,.0f} km/h    {max(pin, 0):,.0f} m above the arms    {miss:.1f} m off centre"
+        else:
+            line = f"{spd:,.0f} km/h    {alt:,.0f} m up    {miss:.0f} m from pad centre"
+        pd.text((x0 + 18, 110 + PH - 44), line, font=fS, fill=(230, 236, 242, 235))
         if t >= f["td"] - 0.05:
             ok = f["D"].get("success"); sd = state(f["D"], f["td"]); m0 = math.hypot(sd["pos"][0], sd["pos"][1])
-            msg = (f"LANDED  {m0:.1f} m from centre" if ok else
-                   ("TIPPED OVER" if f["D"].get("outcome") == "tipped_after_contact" else f"MISSED THE TARGET RING  {m0:.0f} m off"))
+            oc = f["D"].get("outcome")
+            if f["D"].get("catch"):
+                msg = {"caught": f"CAUGHT  {m0:.1f} m from centre", "hit_tower": "HIT THE TOWER"}.get(oc, "MISSED THE CATCH")
+            else:
+                msg = (f"LANDED  {m0:.1f} m from centre" if ok else
+                       ("TIPPED OVER" if oc == "tipped_after_contact" else f"MISSED THE TARGET RING  {m0:.0f} m off"))
             col = (38, 170, 90, 230) if ok else (220, 60, 50, 230)
             tw = pd.textlength(msg, font=fB)
             yb = 110 + 82

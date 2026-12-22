@@ -1,0 +1,63 @@
+{
+ "task": "landing_burn_sensed",
+ "seed": 777,
+ "n": 96,
+ "policies": [
+  "tuned_est",
+  "runs/hpc3/models/sensed_sched/s1.pt"
+ ],
+ "landed": {
+  "Tuned + Kalman filter": 68,
+  "RL seed 1 (sched)": 80
+ },
+ "flights": [
+  {
+   "start": 59,
+   "wind": 11.7,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 1 (sched)": "landed"
+   }
+  },
+  {
+   "start": 56,
+   "wind": 11.4,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 1 (sched)": "landed"
+   }
+  },
+  {
+   "start": 4,
+   "wind": 11.3,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 1 (sched)": "landed"
+   }
+  },
+  {
+   "start": 15,
+   "wind": 10.5,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 1 (sched)": "landed"
+   }
+  },
+  {
+   "start": 35,
+   "wind": 9.1,
+   "outcome": {
+    "Tuned + Kalman filter": "timeout",
+    "RL seed 1 (sched)": "landed"
+   }
+  },
+  {
+   "start": 40,
+   "wind": 8.2,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 1 (sched)": "landed"
+   }
+  }
+ ]
+}

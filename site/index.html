@@ -97,7 +97,7 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
    <p style="color:#c9d7e4">The same pipeline on a 71 m, 9 m-wide stainless booster landing on its three centre engines into a pair of arms on a lattice tower. The catch only counts if the hardpoints cross the arm plane within 1 m of centre, below 2 m/s down and 1 m/s sideways, under 5° of tilt.</p>
    <div class="figs" style="margin-top:8px">
     <div class="fig"><b class="hot">98.7%</b><span>caught, 300 unseen starts (95% interval 96.6-99.5%)</span></div>
-    <div class="fig"><b>16 / 16</b><span>caught when the same controller flies in MuJoCo with the solid tower and arms</span></div>
+    <div class="fig"><b>64 / 64</b><span>caught when the same controller flies in MuJoCo with the solid tower and arms (re-run after the mass fix below)</span></div>
    </div>
    <p style="color:#a9bccf;font-size:14px;margin-top:14px">The video follows the flight through the arms closing and the catch; the few seconds after capture (load on the arms, engines off, settling) are an animation added after the simulation ends.</p>
    <p style="color:#a9bccf;font-size:14px;margin-top:8px">An early version ran out of propellant above the arms with a 25 t reserve; residual propellant isn't published, so the preset now carries an estimated 60 t.</p>
@@ -135,7 +135,7 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
  <div class="grid3" style="margin-top:30px">
   <div><h3>Classical stack</h3><p>Hoverslam ignition, two-segment braking profile, lateral divert and attitude allocation to gimbal, grid fins and cold-gas thrusters; plus lossless-convexification guidance (cvxpy + CLARABEL), the convex method family SpaceX says it flies.</p></div>
   <div><h3>Two physics backends</h3><p>MuJoCo for contact (legs on a deck, a tower with arms, a stand-up check after touchdown) and a PyTorch twin that runs thousands of copies at once for RL. They agree within 0.5 m over 2 s of powered flight.</p></div>
-  <div><h3>The grader gap</h3><p>On the full burn, 13 of 100 MuJoCo landings that passed the touchdown check tipped over afterwards, which a single-instant check cannot see.</p></div>
+  <div><h3>The grader gap</h3><p>On the full burn, 17 of 100 MuJoCo landings that passed the touchdown check tipped over afterwards, which a single-instant check cannot see.</p></div>
  </div>
 </div></section>
 
@@ -150,16 +150,18 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
 
 <section class="band" id="learned" style="background:var(--sea);color:#eef4fa"><div class="wrap">
  <h2>Where learning beats the hand-tuned controller</h2>
- <p style="color:#c9d7e4">With noisy sensors, gusty wind and a randomised rocket, a policy trained on the HPC3 cluster to schedule the controller's gains in flight lands more often than the best hand-tuned controller with a Kalman filter. Both fly the identical start in each video below; they are picked from the starts where the classical controller fails and the learned one lands.</p>
+ <p style="color:#c9d7e4">With noisy sensors, wind up to 12 m/s with gusts and a randomised rocket, a policy trained on the HPC3 cluster that retunes the classical controller once a second lands more often than the best hand-tuned controller with a Kalman filter. Every controller flew the same never-seen starts.</p>
  <div class="figs" style="margin:10px 0 22px">
-  <div class="fig"><b class="hot">128 / 160</b><span>landed by the learned gain schedule (80%, 95% interval 73-86%)</span></div>
-  <div class="fig"><b>114 / 160</b><span>landed by tuned cascade + Kalman filter on the same 160 starts (71%, 64-78%)</span></div>
+  <div class="fig"><b class="hot">74.6-75.4%</b><span>landed by the learned schedule, three training seeds, 16,384 starts in the fast simulator</span></div>
+  <div class="fig"><b>64.9%</b><span>landed by tuned cascade + Kalman filter on the same starts (95% interval 64.1-65.6%)</span></div>
+  <div class="fig"><b>73-74% vs 67%</b><span>the same comparison in MuJoCo, 300 starts</span></div>
  </div>
- <figure style="margin:0 0 26px"><div class="film"><video src="compare_start70.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp70.jpg"></video></div>
-  <figcaption class="cap" style="color:#a9bccf">Start 70, 12 m/s wind: the classical controller touches down 23 m from centre, near the edge of the deck, and tips over; the learned schedule lands 4 m from centre.</figcaption></figure>
- <figure style="margin:0"><div class="film"><video src="compare_start45.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp45.jpg"></video></div>
-  <figcaption class="cap" style="color:#a9bccf">Start 45, 9 m/s wind: the classical controller lands 27 m from centre, outside the 10 m target ring; the learned schedule lands 1.7 m from centre.</figcaption></figure>
- <p style="color:#a9bccf;font-size:14px;margin-top:16px">It is not a clean sweep: on an earlier set of 48 starts a different training seed landed 31 against the filtered controller's 33. Gains come from the noisy-sensor setting; on clean sensors the tuned controller is still the one to beat.</p>
+ <p style="color:#c9d7e4">Both panels in each video fly the identical start. They are picked from the starts the classical controller loses and the learned one wins, so they show what the difference looks like, not how often it happens.</p>
+ <figure style="margin:0 0 26px"><div class="film"><video src="compare_landing56.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp_landing.jpg"></video></div>
+  <figcaption class="cap" style="color:#a9bccf">Drone-ship landing, 11 m/s wind: the classical controller touches down 13 m from centre, outside the 10 m target ring; the learned schedule lands 0.6 m from centre.</figcaption></figure>
+ <figure style="margin:0"><div class="film"><video src="compare_catch40.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp_catch.jpg"></video></div>
+  <figcaption class="cap" style="color:#a9bccf">Tower catch, 7 m/s wind: the classical controller strikes the tower on the way in; the learned schedule brings the pins down 0.9 m from centre. Over 96 catch starts the margin is small (83 caught against 81).</figcaption></figure>
+ <p style="color:#a9bccf;font-size:14px;margin-top:16px">MuJoCo correction, Dec 22: the MuJoCo model had been accelerating the stage as if it still carried its starting propellant (it cached the mass). The other training run found it; the fix is in, every MuJoCo number and every flight rendered on this page was re-run or re-exported after it, and the earlier comparison video was replaced. On clean sensors the tuned controller is still the one to beat.</p>
 </div></section>
 
 <section class="band" id="run"><div class="wrap">

@@ -149,6 +149,10 @@ class MujocoBoosterEnv(BoosterEnv):
         m = self.models[i]; mass = float(self.mass[i])
         m.body_mass[self.bid] = mass
         m.body_inertia[self.bid] = [mass * self.kt, mass * self.kt, mass * self.ka]
+        # MuJoCo reads the mass matrix of a lone free body from this precomputed copy, not from body_mass. Until 2026-12-22 it
+        # was left at the starting mass, so the stage accelerated as if no propellant had burned (fix from commit ccf9faf).
+        m.dof_M0[:6] = [mass] * 3 + [mass * self.kt, mass * self.kt, mass * self.ka]
+        m.body_subtreemass[self.bid] = mass
 
     # -------------------------------------------------------------- physics
     def _physics_step(self, act):
