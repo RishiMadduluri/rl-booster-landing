@@ -156,20 +156,5 @@ Linux/Mac: same commands with `source .venv/bin/activate`. HPC3: paste `hpc3/FIR
 
 Two no-training checks (`scripts/diagnose_rl.py`) explain part of the gap: at 20 Hz with gamma 0.99 the discounted return ranks the 74%-success tuned cascade slightly below the 42% hand-tuned one (the landing reward keeps under 0.5% of its weight by the end of a 30 s burn), and a beta 0.5 residual can only carry part of the tuned fix (52% when it is fed the exact difference, versus 72% at beta 1.0). The search result says where RL should start: from the tuned cascade, with action chunks, and with the policy adapting those gains per episode to wind and mass (`--chunked --mode gains` already does this, and the final `sched` policy above grew from the same idea). docs/PLAN.md has the GPU-scale versions.
 
-## Layout
-```
-booster/  params.py  env.py  mujoco_env.py  controllers.py  ppo.py  ppo_chunked.py  estimator.py  policies.py  evaluate.py  viewer_template.html  showcase_template.html
-scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py  build_showcase.py  tune_cascade.py  fuel_gap.py  export_traj.py  make_video.py
-video/    blender_scene.py  render_all.sh  render_catch.sh  traj/ (flown trajectories)
-tests/    test_physics.py  test_mujoco.py
-hpc3/     setup.sh  train.slurm  sweep.sh  curriculum.sh  apptainer.slurm  FIRST_PROMPT.md
-cloud/    runpod.md
-docs/     PLAN.md  RESEARCH.md  STATUS.md      .claude/  CLAUDE.md (rules for Claude Code)
-media/    the four rendered videos, their pictures and the two README clips
-renders/  telemetry chart; new replays go here      runs/  checkpoints and logs      results/  tables
-```
-
-Numbers SpaceX doesn't publish (gimbal range, aero coefficients, RCS size, dry mass, propellant at landing) are estimates and tagged `[est]` in `params.py`.
-
 ## Acknowledgement
 This work utilized the infrastructure for high-performance and high-throughput computing, research data storage and analysis, and scientific software tool integration built, operated, and updated by the Research Cyberinfrastructure Center (RCIC) at the University of California, Irvine (UCI). The RCIC provides cluster-based systems, application software, and scalable storage to directly support the UCI research community. https://rcic.uci.edu
