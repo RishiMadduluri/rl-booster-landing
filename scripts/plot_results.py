@@ -1,7 +1,7 @@
 """Figure and markdown table from final_compare rows (one JSON object per line, as printed by hpc3/final.slurm after "ROW").
   python scripts/plot_results.py --rows results/final_12345.jsonl --out figures/final.png --title "Held-out starts"
 """
-import argparse, json, os
+import argparse, json, os, textwrap
 import numpy as np, matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 p = argparse.ArgumentParser(); p.add_argument("--rows", required=True); p.add_argument("--out", required=True); p.add_argument("--title", default=""); p.add_argument("--note", default=""); a = p.parse_args()
 R = [json.loads(l) for l in open(a.rows) if l.strip()]
@@ -30,7 +30,7 @@ x.set_xlim(0, 14.4); x.set_xticks(range(0, 13, 2)); x.set_ylim(0, 100); x.yaxis.
 x.set_xlabel("Average wind (m/s)"); x.set_title("Landed (%) by wind strength", loc="left", fontsize=12.5, weight="bold", pad=12)
 x.legend(frameon=False, fontsize=9.5, loc="lower left", ncol=2)
 if a.title: fig.suptitle(a.title, x=0.125, y=1.03, ha="left", fontsize=15, weight="bold")
-if a.note: fig.text(0.125, -0.05, a.note, color=SUB, fontsize=9.5)
+if a.note: fig.text(0.125, -0.03, textwrap.fill(a.note, 150), color=SUB, fontsize=9.5, va="top", linespacing=1.5)
 os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True); fig.savefig(a.out, dpi=200, bbox_inches="tight", facecolor="white")
 print("| Backend | Controller | Landed | 95% CI | Propellant per landing |\n|---|---|---|---|---|")
 for r in R: print(f"| {r['backend']} (n={r['n']:,}) | {r['name']} | {100*r['success']:.1f}% | {100*r['ci95'][0]:.1f} to {100*r['ci95'][1]:.1f} | {r['mean_fuel_kg_success']:,.0f} kg |")

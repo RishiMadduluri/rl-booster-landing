@@ -1,0 +1,150 @@
+{
+ "task": "landing_burn_sensed",
+ "backend": "mujoco",
+ "seed": 12345,
+ "episodes": 300,
+ "rows": [
+  {
+   "name": "Cascade, original gains",
+   "n": 300,
+   "success": 0.15333333333333332,
+   "ci95": [
+    0.11696581414513026,
+    0.1984669639866331
+   ],
+   "median_vz_td": 39.62060611784553,
+   "median_vh_td": 2.982217375557337,
+   "median_miss_m": 13.114408717089736,
+   "median_tilt_deg": 1.8576731678482272,
+   "mean_fuel_kg_success": 4612.319406530504,
+   "outcomes": {
+    "landed": 46,
+    "touchdown_fail": 41,
+    "tilt_over": 28,
+    "timeout": 73,
+    "tipped_after_contact": 112
+   },
+   "why_failed": {
+    "miss": 119,
+    "vz": 105,
+    "vh": 127,
+    "tilt": 56,
+    "omega": 102,
+    "tipped": 112
+   },
+   "spec": "cascade",
+   "wind_bins": [
+    [
+     0,
+     2,
+     46,
+     8
+    ],
+    [
+     2,
+     4,
+     56,
+     12
+    ],
+    [
+     4,
+     6,
+     51,
+     8
+    ],
+    [
+     6,
+     8,
+     45,
+     10
+    ],
+    [
+     8,
+     10,
+     49,
+     7
+    ],
+    [
+     10,
+     12.01,
+     53,
+     1
+    ]
+   ],
+   "start_check": 2036.904586230595
+  },
+  {
+   "name": "Cascade, search-tuned",
+   "n": 300,
+   "success": 0.38666666666666666,
+   "ci95": [
+    0.3333226507857144,
+    0.44287652668043903
+   ],
+   "median_vz_td": 1.2637624763527986,
+   "median_vh_td": 0.7972126138881523,
+   "median_miss_m": 4.5420204308353345,
+   "median_tilt_deg": 1.5517291310574115,
+   "mean_fuel_kg_success": 5014.298251871111,
+   "outcomes": {
+    "landed": 116,
+    "touchdown_fail": 47,
+    "tilt_over": 1,
+    "timeout": 47,
+    "tipped_after_contact": 89
+   },
+   "why_failed": {
+    "miss": 79,
+    "vz": 101,
+    "vh": 115,
+    "tilt": 46,
+    "omega": 91,
+    "tipped": 89
+   },
+   "spec": "tuned",
+   "wind_bins": [
+    [
+     0,
+     2,
+     46,
+     24
+    ],
+    [
+     2,
+     4,
+     56,
+     34
+    ],
+    [
+     4,
+     6,
+     51,
+     26
+    ],
+    [
+     6,
+     8,
+     45,
+     19
+    ],
+    [
+     8,
+     10,
+     49,
+     6
+    ],
+    [
+     10,
+     12.01,
+     53,
+     7
+    ]
+   ],
+   "start_check": 2036.904586230595,
+   "gain_vs_first": [
+    0.23333333333333334,
+    0.05530869598762794
+   ]
+  }
+ ]
+}

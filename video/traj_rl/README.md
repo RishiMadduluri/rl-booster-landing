@@ -1,6 +1,4 @@
-Same-start MuJoCo flights for the video renderer (`scripts/export_flights.py`, seed 777, noisy sensors, wind, randomised rocket).
-RL here is the Mac-trained seed. Over all 48 starts: original 14, tuned + filter 33, RL 31 landed. These four starts were chosen
-because the original controller fails and RL lands, so label them as chosen. Start 45: both classical controllers miss, RL lands.
-
-`video/blender5_mac.patch` (for branch accurate-vehicle, `patch -p1`) makes the webcast renderer run on Blender 5 on a Mac and adds a fixed
-"aerial" camera; `video/compare_three.py` joins three aerial renders of the same start into one labelled comparison.
+The flights that were here came from the MuJoCo model before its 2026-12-22 mass fix and have been removed.
+Corrected flights: `video/traj_landing_rl` (noisy landing) and `video/traj_catch_rl` (tower catch). Each folder's
+`summary.json` gives the seed, how many of all starts each controller landed, and which starts were kept (the windiest
+starts that the classical controller loses and RL lands).

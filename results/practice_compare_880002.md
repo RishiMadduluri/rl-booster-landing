@@ -1,5 +1,9 @@
 # Practice comparison (seed 880002, NOT the held-out set)
 
+> **Correction, 2026-12-22: ignore the `mujoco` rows below.** The MuJoCo model kept accelerating the stage as if it still had
+> its starting mass while propellant burned. Fixed in `booster/mujoco_env.py` with a test; the held-out MuJoCo results were run
+> after the fix. The `torch` rows do not use that code and stand.
+
 Noisy sensors, wind up to 12 m/s plus gusts, randomised rocket. All controllers fly the same starts. RL = once-per-second
 adjustments to the tuned cascade + Kalman filter, 3 training seeds on HPC3 at about 5e7 decisions. "by wind" is success in
 2 m/s bins of mean wind from 0 to 12.
