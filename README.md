@@ -1,4 +1,4 @@
-# RL Booster Landing
+# SpaceX-Inspired RL Booster Landing
 
 ![Side by side: the tuned classical controller misses the ship, the version with reinforcement learning lands](media/landing.gif)
 
