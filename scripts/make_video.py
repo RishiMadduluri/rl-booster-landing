@@ -159,7 +159,7 @@ class Overlay:
             alt_s, unit = f"{alt * 1000:,.0f}", "M"
         if self.D.get("catch"):                  # for a catch, height of the catch pins above the arms
             pin = st["pos"][2] + self.D["pin_height"] - self.D["catch_height"]
-            if alt < 1:
+            if pin < 250:
                 alt_s = f"{max(pin, 0):,.0f}"; unit = "M TO ARMS"
         d.text((x0 + int(168 * s), yb - int(56 * s)), alt_s, font=self.f_big, fill=white)
         d.text((x0 + int(168 * s) + d.textlength(alt_s, font=self.f_big) + int(6 * s), yb - int(46 * s)), unit, font=self.f_tiny, fill=grey)
@@ -226,6 +226,7 @@ def main():
     ap.add_argument("--work", default="/tmp/booster_video"); ap.add_argument("--no-overlay", action="store_true")
     ap.add_argument("--hold", type=float, default=1.5, help="seconds to hold the last frame")
     ap.add_argument("--resume", action="store_true", help="keep frames already rendered in the work folder")
+    ap.add_argument("--post-only", action="store_true", help="skip Blender; redo graphics and encoding from frames on disk")
     a = ap.parse_args()
     D = json.load(open(a.traj)); end = D["frames"][-1]["t"]
     if a.edl:
@@ -251,8 +252,9 @@ def main():
             pre = os.path.join(work, f"s{si:02d}_{j:02d}", "f_")
             jobs.append((os.path.abspath(a.traj), cam, bounds[j], bounds[j + 1], a.fps, a.res, a.samples, pre, a.resume, t0))
             order.append((si, j, cam, bounds[j], bounds[j + 1]))
-    with cf.ThreadPoolExecutor(a.workers) as ex:
-        list(ex.map(render_range, jobs))
+    if not a.post_only:
+        with cf.ThreadPoolExecutor(a.workers) as ex:
+            list(ex.map(render_range, jobs))
     W, H = map(int, a.res.split("x")); ov = Overlay(D, W, H); post = Post(W, H)
     final = os.path.join(work, "final"); os.makedirs(final)
     idx = 0

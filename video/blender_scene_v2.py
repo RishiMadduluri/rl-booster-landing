@@ -417,16 +417,19 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(pre + states):
     elif CAM == "cine":
         # slow orbit that tightens as the stage comes down; long lens, heavy smoothing
         if D["catch"]:     # stay on the open side, away from the tower
-            th_ = math.radians(150 + 1.6 * (t - SEG0)); dist = 95 + 0.05 * max(alt, 0)
+            th_ = math.radians(150 + 1.6 * (t - SEG0)); dist = 185 + 0.05 * max(alt, 0)
         else:
             th_ = math.radians(-60 + 2.2 * (t - SEG0)); dist = 70 + 0.05 * max(alt, 0)
         want = pos + Vector((dist * math.cos(th_), dist * math.sin(th_), -6 + 0.02 * max(alt, 0)))
         want.z = max(want.z, 4.0)
         cp = want if prev_pos is None else prev_pos.lerp(want, 0.08)
-        cam.data.lens = 50; cam.location = cp; cam.rotation_quaternion = look(cp, pos + Vector((0, 0, -6)))
+        if D["catch"]:      # the 71 m stage needs a wider frame: whole stage plus the plume in shot
+            cam.data.lens = 35; cam.location = cp; cam.rotation_quaternion = look(cp, pos + Vector((0, 0, -1)))
+        else:
+            cam.data.lens = 50; cam.location = cp; cam.rotation_quaternion = look(cp, pos + Vector((0, 0, -6)))
         prev_pos = cp.copy()
     elif CAM == "chase":
-        off = Vector((75, -95, 18 if alt > 200 else 10))
+        off = Vector((75, -95, 18 if alt > 200 else 10)) * (2.0 if D["catch"] else 1.0)
         want = pos + off
         cp = want if prev_pos is None else prev_pos.lerp(want, 0.12)
         cam.data.lens = 45; cam.location = cp; cam.rotation_quaternion = look(cp, pos + Vector((0, 0, -4)))
