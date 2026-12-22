@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Booster landing sim</title>
-<meta name="claude:search" content="Project page for a 6-DoF rocket booster landing simulator in MuJoCo, with webcast-style rendered videos of Falcon 9-class landings, a comparison of the simulator against real landing-burn telemetry, and results for classical guidance versus reinforcement learning. Dark ocean-blue page with full-width videos, key figures, charts and tables, like a research project page.">
+<meta name="claude:search" content="Project page for a 6-DoF rocket booster landing simulator in MuJoCo, with webcast-style rendered videos of Falcon 9-class landings and a tower catch, a comparison of the simulator against real landing-burn telemetry, and results for classical guidance versus reinforcement learning. Dark ocean-blue page with full-width videos, key figures, charts and tables, like a research project page.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -74,11 +74,11 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
    <div class="fig"><b class="hot">74%</b><span>full landing burns landed by the search-tuned controller, 500 unseen starts</span></div>
    <div class="fig"><b>12.7 m/s</b><span>speed error against 5 real landing burns, down from 50 m/s</span></div>
    <div class="fig"><b>6-DoF</b><span>MuJoCo legs, deck and tower, plus a GPU-batched PyTorch twin</span></div>
-   <div class="fig"><b>7</b><span>controllers and RL ideas compared on the same held-out starts</span></div>
+   <div class="fig"><b class="hot">98.7%</b><span>Super Heavy tower catches on 300 unseen starts, from 13% hand-tuned</span></div>
   </div>
  </div>
 </header>
-<nav class="scroll"><a href="#videos">Videos</a><a href="#real">Sim vs real</a><a href="#vehicle">The vehicle</a><a href="#method">Method</a><a href="#results">Results</a><a href="#rl">What RL needed</a><a href="#run">Run it</a></nav>
+<nav class="scroll"><a href="#videos">Videos</a><a href="#catch">Tower catch</a><a href="#real">Sim vs real</a><a href="#vehicle">The vehicle</a><a href="#method">Method</a><a href="#results">Results</a><a href="#rl">What RL needed</a><a href="#run">Run it</a></nav>
 
 <section class="band" id="videos"><div class="wrap">
  <h2>Three cameras, one landing</h2>
@@ -86,6 +86,21 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
  <div class="grid2">
   <figure style="margin:0"><div class="film"><video src="landing_onboard.mp4" muted loop playsinline controls preload="metadata" poster="poster_onboard.jpg"></video></div><figcaption class="cap">Onboard: looking down the stage past two grid fins at the plume and the deck.</figcaption></figure>
   <figure style="margin:0"><div class="film"><video src="landing_cinematic.mp4" muted loop playsinline controls preload="metadata" poster="poster_cine.jpg"></video></div><figcaption class="cap">Chase: a slow orbit that follows the stage to touchdown.</figcaption></figure>
+ </div>
+</div></section>
+
+<section class="band" id="catch" style="background:var(--sea);color:#eef4fa"><div class="wrap">
+ <h2>Caught by the tower</h2>
+ <div class="grid2" style="align-items:center">
+  <div class="film"><video src="catch_broadcast.mp4" muted loop playsinline controls preload="metadata" poster="poster_catch.jpg"></video></div>
+  <div>
+   <p style="color:#c9d7e4">The same pipeline on a 71 m, 9 m-wide stainless booster landing on its three centre engines into a pair of arms on a lattice tower. The catch only counts if the hardpoints cross the arm plane within 1 m of centre, below 2 m/s down and 1 m/s sideways, under 5° of tilt.</p>
+   <div class="figs" style="margin-top:8px">
+    <div class="fig"><b class="hot">98.7%</b><span>caught, 300 unseen starts (95% interval 96.6-99.5%)</span></div>
+    <div class="fig"><b>16 / 16</b><span>caught when the same controller flies in MuJoCo with the solid tower and arms</span></div>
+   </div>
+   <p style="color:#a9bccf;font-size:14px;margin-top:14px">An early version ran out of propellant above the arms with a 25 t reserve; residual propellant isn't published, so the preset now carries an estimated 60 t.</p>
+  </div>
  </div>
 </div></section>
 

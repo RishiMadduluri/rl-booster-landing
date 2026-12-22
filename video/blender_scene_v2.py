@@ -334,7 +334,10 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
         cam.data.lens = 13.0; cam.location = cp; cam.rotation_quaternion = Matrix((right, upv2, -d)).transposed().to_quaternion() @ Quaternion(Vector((1, 0, 0)), shake.x * 2)
     elif CAM == "cine":
         # slow orbit that tightens as the stage comes down; long lens, heavy smoothing
-        th_ = math.radians(-60 + 2.2 * (t - T0)); dist = 70 + 0.05 * max(alt, 0)
+        if D["catch"]:     # stay on the open side, away from the tower
+            th_ = math.radians(150 + 1.6 * (t - T0)); dist = 95 + 0.05 * max(alt, 0)
+        else:
+            th_ = math.radians(-60 + 2.2 * (t - T0)); dist = 70 + 0.05 * max(alt, 0)
         want = pos + Vector((dist * math.cos(th_), dist * math.sin(th_), -6 + 0.02 * max(alt, 0)))
         want.z = max(want.z, 4.0)
         cp = want if prev_pos is None else prev_pos.lerp(want, 0.08)
@@ -365,8 +368,8 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
             cp = Vector((tx + RV + 4, ty - 3 * RV - 14, 4)); cam.data.lens = 20
             tgt = Vector((tx, ty, ch)).lerp(pos, 0.6)
         else:                  # on the arm carriage, looking across at the stage coming down between the arms
-            cp = Vector((tx + RV + 5.0, ty + RV + 3.5, ch + 3.0)); cam.data.lens = 13
-            tgt = Vector((tx - 2, ty - 2, ch + 4)).lerp(pos + Vector((0, 0, D["pin_height"])), 0.4)
+            cp = Vector((tx + RV + 1.0, ty + 1.5, ch + 26.0)); cam.data.lens = 16    # high on the tower face, looking down at the arms
+            tgt = Vector((tx, ty, ch - 6)).lerp(pos + Vector((0, 0, D["pin_height"] - 10)), 0.35)
         cam.location = cp; cam.rotation_quaternion = look(cp, tgt)
     cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
     cam.data.keyframe_insert("lens", frame=f)
