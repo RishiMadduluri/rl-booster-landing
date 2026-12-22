@@ -23,19 +23,27 @@ p.add_argument("--seed", type=int, default=12345)
 p.add_argument("--device", default="cpu")
 p.add_argument("--backend", default="torch", choices=["torch", "mujoco"])
 p.add_argument("--out", default="results/results.md")
+p.add_argument("--vehicle", default="default", help="booster/vehicles.py preset")
+p.add_argument("--gains", default="", help="tuned_gains.json key for a 'tuned' controller entry")
 a = p.parse_args()
 os.makedirs(os.path.dirname(a.out), exist_ok=True)
 rows = []
 for task in a.tasks.split(","):
     entries = [("ctl", c) for c in a.controllers.split(",") if c] + [("ck", c) for c in a.checkpoints.split(",") if c]
     for kind, name in entries:
-        env = (MujocoBoosterEnv(a.episodes, task, seed=a.seed) if a.backend == "mujoco"
-               else BoosterEnv(a.episodes, task, device=a.device, seed=a.seed))
+        from booster.vehicles import get_vehicle
+        veh = get_vehicle(a.vehicle)
+        env = (MujocoBoosterEnv(a.episodes, task, seed=a.seed, vehicle=veh) if a.backend == "mujoco"
+               else BoosterEnv(a.episodes, task, device=a.device, seed=a.seed, vehicle=veh))
         hook = None
         if kind == "ck":
             ck = torch.load(name, map_location=a.device, weights_only=False)
             agent = Agent(PPOConfig(**{**ck["cfg"], "device": a.device}), env); agent.load(name)
             fn, label = (lambda e: agent(e)), f"PPO-{ck['cfg']['mode']} ({ck['cfg']['task']})"
+        elif name == "tuned":
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from tune_cascade import make
+            G = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "booster", "tuned_gains.json")))
+            c = make(G[a.gains or task]["params"], env); fn, label = (lambda e: c(e.state())), f"Cascade ({a.gains or task})"
         elif name == "lcvx":
             c = LCvxController(env.veh, env.world); fn, hook, label = (lambda e: c(e.state())), c.reset, "LCvx + cascade"
         else:

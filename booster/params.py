@@ -127,4 +127,6 @@ TASKS = {
 
 
 def get_task(name: str, **overrides) -> Task:
+    if name not in TASKS:
+        from . import vehicles  # noqa: F401  (registers the accurate-vehicle tasks: landing_burn_f9, catch_sh)
     return replace(TASKS[name], **overrides)
