@@ -194,7 +194,7 @@ class Overlay:
             d.ellipse((px - r, py - r, px + r, py + r), outline=(255, 255, 255, 240), width=max(2, int(2 * s)),
                       fill=(255, 255, 255, 240) if passed else (20, 20, 25, 200))
             tw = d.textlength(name, font=self.f_tiny)
-            if abs(ang - 270) > 9:                # the clock sits at the centre of the arc
+            if abs(ang - 270) > 17:               # the clock text sits at the centre of the arc
                 d.text((px - tw / 2, py - r - int(17 * s)), name, font=self.f_tiny, fill=white if not passed else grey)
         pass
         clock = "SIM TIME %02d:%02d" % (int(t) // 60, int(t) % 60)
