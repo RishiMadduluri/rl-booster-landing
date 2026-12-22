@@ -1,4 +1,4 @@
-# Booster landing: a 3-D sim where RL learns to land a rocket stage
+# RL Booster Landing
 
 ![Side by side: the tuned classical controller misses the ship, the version with reinforcement learning lands](media/landing.gif)
 
@@ -92,7 +92,7 @@ A Falcon 9-class first stage on its landing burn, in 6 degrees of freedom: one M
 - **MuJoCo** (`booster/mujoco_env.py`): real legs on a drone-ship deck, a tower and chopstick arms, and a stand-up check after touchdown (does the stage stay upright once the engine cuts?).
 - **PyTorch twin** (`booster/env.py`): the same forces integrated directly, thousands of envs per GPU, for fast RL. Agrees with MuJoCo within 0.5 m over 2 s of powered flight (tested).
 
-Baselines are the classical stack: a cascaded controller (hoverslam ignition, braking profile, lateral divert, attitude allocation to gimbal, fins and RCS) and **lossless-convexification guidance** (cvxpy + CLARABEL, the CVXGEN-style convex method SpaceX says it flies), against **PPO** and **residual PPO**. How SpaceX does it, with sources: [docs/RESEARCH.md](docs/RESEARCH.md). Milestones and paste-ready Claude Code prompts: [docs/PLAN.md](docs/PLAN.md). Repo rules for Claude Code: [.claude/CLAUDE.md](.claude/CLAUDE.md).
+Baselines are the classical stack: a cascaded controller (hoverslam ignition, braking profile, lateral divert, attitude allocation to gimbal, fins and RCS) and **lossless-convexification guidance** (cvxpy + CLARABEL, the CVXGEN-style convex method SpaceX says it flies), against **PPO** and **residual PPO**.
 
 ## Curriculum stages (`booster/params.py`)
 | Stage | Start | What makes it hard |
