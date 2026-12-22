@@ -64,13 +64,16 @@ for k in range(N + hold):
         im.paste(p, (x0, HEAD))
         d.rounded_rectangle((x0 + 24, HEAD + 22, x0 + 56 + d.textlength(f["label"], font=fL), HEAD + 74), 8, fill=(6, 10, 16, 185)); d.text((x0 + 40, HEAD + 30), f["label"], font=fL, fill=(255, 255, 255))
         ps, v = state(D["frames"], min(t, f["td"])); tx, ty = D["tower_xy"] if D["catch"] else (0, 0)
-        h = ps[2] + D["pin_height"] - D["catch_height"] if D["catch"] else ps[2] - D["vehicle"]["l_bottom"]
+        if D["catch"]:      # the catch is judged at the pins, not at the centre of mass
+            w_, x_, y_, z_ = min(D["frames"], key=lambda q: abs(q["t"] - min(t, f["td"])))["quat"]
+            ps = [p_ + D["pin_height"] * u_ for p_, u_ in zip(ps, (2 * (x_ * z_ + w_ * y_), 2 * (y_ * z_ - w_ * x_), 1 - 2 * (x_ * x_ + y_ * y_)))]
+        h = ps[2] - D["catch_height"] if D["catch"] else ps[2] - D["vehicle"]["l_bottom"]
         cells = [(f"{math.dist(v, (0, 0, 0)) * 3.6:,.0f} km/h", "speed"), (f"{max(h, 0):,.0f} m", "above the arms" if D["catch"] else "altitude"),
                  (f"{math.hypot(ps[0] - tx, ps[1] - ty):.1f} m", "sideways from " + ("the catch point" if D["catch"] else "pad centre"))]
         for j, (big, small) in enumerate(cells):
             cx = x0 + 40 + j * (PW - 40) // 3; d.text((cx, HEAD + PH + 14), big, font=fR, fill=(236, 240, 245)); d.text((cx, HEAD + PH + 58), small, font=fU, fill=(140, 152, 168))
         if over:
-            ok = D["success"]; msg = OUT.get(D["outcome"], D["outcome"]); w = d.textlength(msg, font=fB); y = HEAD + 100
+            ok = D["success"]; msg = OUT.get(D["outcome"], D["outcome"]) + (f" AT {math.dist(v, (0, 0, 0)) * 3.6:.0f} KM/H" if D["outcome"] == "hit_tower" else ""); w = d.textlength(msg, font=fB); y = HEAD + 100
             d.rounded_rectangle((x0 + 24, y, x0 + 68 + w, y + 72), 10, fill=(24, 138, 72, 240) if ok else (196, 44, 38, 240)); d.text((x0 + 46, y + 10), msg, font=fB, fill=(255, 255, 255))
     d.rectangle((PW - 2, HEAD, PW + 1, H), fill=(9, 13, 20)); im.save(os.path.join(out, f"{k:05d}.png"), compress_level=1)
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", os.path.join(out, "%05d.png"), "-c:v", "libx264", "-crf", a.crf, "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.out], check=True)

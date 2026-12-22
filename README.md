@@ -4,9 +4,9 @@
 
 **[Watch the full landing video](media/side_by_side_landing.mp4)** (1080p, 19 s). Both rockets have the same start, 9.1 m/s wind and noisy sensors.
 
-![Side by side: the classical controller hits the tower, the version with reinforcement learning is caught](media/catch.gif)
+![Side by side: the classical controller comes down on top of the tower at 123 km/h, the version with reinforcement learning is caught](media/catch.gif)
 
-**[Watch the full catch video](media/side_by_side_catch.mp4)** (1080p, 21 s). Same start, 7.1 m/s wind.
+**[Watch the full catch video](media/side_by_side_catch.mp4)** (1080p, 21 s). Same start, 6.7 m/s wind: the classical controller hits the top of the tower at 123 km/h, and RL is caught 0.2 m from the centre.
 
 ## Main takeaways
 - **RL on top of a classical controller lands 75% of the time; the best classical version lands 65%.** That is on 16,384 starts it never trained on, in up to 12 m/s wind plus gusts.
@@ -24,7 +24,6 @@
 
 - The side-by-side flights were picked to show the difference. Over the 96 random starts each came from, landings were 80 with RL against 68, and catches 83 against 81.
 - The catch videos fly the first version of the RL catch models: about 90% on the final test, against 91% for the current ones. The settling onto the arms is animated.
-- The distance shown on screen in the catch videos is measured at the rocket's centre of mass (0.1 m). The catch is judged at the pins, which were 0.4 m off.
 
 ## Results
 
