@@ -1,0 +1,59 @@
+{
+ "task": "landing_burn_sensed",
+ "seed": 2027,
+ "n": 160,
+ "landed": {
+  "Tuned + Kalman filter": 114,
+  "RL seed 0 (sched)": 128
+ },
+ "flights": [
+  {
+   "start": 70,
+   "wind": 12.0,
+   "outcome": {
+    "Tuned + Kalman filter": "tipped_after_contact",
+    "RL seed 0 (sched)": "landed"
+   }
+  },
+  {
+   "start": 69,
+   "wind": 11.4,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 0 (sched)": "landed"
+   }
+  },
+  {
+   "start": 23,
+   "wind": 10.6,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 0 (sched)": "landed"
+   }
+  },
+  {
+   "start": 50,
+   "wind": 10.3,
+   "outcome": {
+    "Tuned + Kalman filter": "tipped_after_contact",
+    "RL seed 0 (sched)": "landed"
+   }
+  },
+  {
+   "start": 118,
+   "wind": 10.2,
+   "outcome": {
+    "Tuned + Kalman filter": "timeout",
+    "RL seed 0 (sched)": "landed"
+   }
+  },
+  {
+   "start": 2,
+   "wind": 10.2,
+   "outcome": {
+    "Tuned + Kalman filter": "touchdown_fail",
+    "RL seed 0 (sched)": "landed"
+   }
+  }
+ ]
+}

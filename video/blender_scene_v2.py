@@ -29,9 +29,13 @@ sc.render.engine = ENGINE
 sc.render.fps = FPS
 w, h = map(int, RES.split("x")); sc.render.resolution_x, sc.render.resolution_y = w, h
 sc.render.film_transparent = False
-sc.view_settings.view_transform = "Filmic"; sc.view_settings.look = "Medium High Contrast"
+# AgX rolls bright steel off gently instead of clipping it to white (Filmic blew the stainless out)
+try:
+    sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Medium High Contrast"
+except TypeError:
+    sc.view_settings.view_transform = "Filmic"; sc.view_settings.look = "Medium High Contrast"
 if ENGINE == "BLENDER_EEVEE":
-    e = sc.eevee; e.taa_render_samples = SAMPLES; e.use_bloom = True; e.bloom_threshold = 1.2; e.bloom_intensity = 0.12
+    e = sc.eevee; e.taa_render_samples = SAMPLES; e.use_bloom = True; e.bloom_threshold = 3.0; e.bloom_intensity = 0.10
     e.bloom_radius = 7.0; e.use_ssr = True; e.use_soft_shadows = True; e.shadow_cascade_size = "2048"; e.use_gtao = True
     e.use_motion_blur = True; e.motion_blur_shutter = 0.4
 else:
@@ -134,9 +138,12 @@ if not D["catch"]:
 else:
     tx, ty = D["tower_xy"]; ch = D["catch_height"]
     steel = mat("steel", (0.25, 0.27, 0.3), 0.45, 0.7)
-    ground = mat("ground", (0.36, 0.31, 0.23), 0.95); pad = mat("pad", (0.2, 0.2, 0.21), 0.85)
-    gn = ground.node_tree; nz = gn.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 0.02; nz.inputs["Detail"].default_value = 10
-    rp = gn.nodes.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (0.22, 0.19, 0.14, 1); rp.color_ramp.elements[1].color = (0.58, 0.51, 0.39, 1)
+    ground = mat("ground", (0.36, 0.31, 0.23), 0.95); pad = mat("pad", (0.13, 0.13, 0.135), 0.85)
+    gn = ground.node_tree; nz = gn.nodes.new("ShaderNodeTexNoise"); gtc = gn.nodes.new("ShaderNodeTexCoord")
+    gn.links.new(gtc.outputs["Object"], nz.inputs["Vector"]); nz.inputs["Scale"].default_value = 0.02; nz.inputs["Detail"].default_value = 10
+    rp = gn.nodes.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].color = (0.05, 0.055, 0.035, 1); rp.color_ramp.elements[1].color = (0.3, 0.27, 0.19, 1)
+    e_ = rp.color_ramp.elements.new(0.5); e_.color = (0.12, 0.13, 0.08, 1)      # scrub and sand, not a flat grey plane
+    nz.inputs["Scale"].default_value = 0.035; nz.inputs["Roughness"].default_value = 0.65
     gn.links.new(nz.outputs["Fac"], rp.inputs[0]); gn.links.new(rp.outputs[0], gn.nodes["Principled BSDF"].inputs["Base Color"])
     add_mesh(bpy.ops.mesh.primitive_plane_add, "ground", ground, size=1400, location=(-450, 0, 0.01))   # coastline: the sea starts ~250 m east of the pad
     for x0, y0, sx, sy in ((-120, 60, 40, 25), (90, -140, 30, 30), (160, 80, 22, 50)):   # a few low buildings around the site
@@ -161,12 +168,60 @@ else:
     for o in parts: o.select_set(True)
     bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); tw = bpy.context.active_object; tw.name = "tower"
     tw.data.materials.append(steel)
-    add_mesh(bpy.ops.mesh.primitive_cube_add, "carriage", steel, size=1, location=(cxT - Wt / 2 - 1.0, cyT, ch + 1.5), scale=(2.0, 11.0, 7.0))
+    darkm = mat("rubber", (0.025, 0.025, 0.028), 0.9); railm = mat("rail", (0.55, 0.42, 0.08), 0.4, 0.6)
+    def joined(name, members, material, parent=None):
+        """members: (p0, p1, thickness) beams in local coordinates -> one mesh object (optionally parented)."""
+        objs = []
+        for p0, p1, th in members:
+            p0, p1 = Vector(p0), Vector(p1); d = p1 - p0
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(p0 + p1) / 2); o = bpy.context.active_object
+            o.scale = th if isinstance(th, tuple) else (th, th, d.length)
+            o.rotation_mode = "QUATERNION"; o.rotation_quaternion = d.to_track_quat("Z", "Y"); objs.append(o)
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); o = bpy.context.active_object
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); o.name = name
+        o.data.materials.append(material)
+        if parent: o.parent = parent
+        return o
+    # carriage on the tower face: a braced frame riding two rails
+    cxc = cxT - Wt / 2 - 1.2; cw, chh = 11.0, 8.0; mem = []
+    for y in (-cw / 2, cw / 2):
+        mem.append(((cxc, cyT + y, ch - chh / 2), (cxc, cyT + y, ch + chh / 2), 0.7))
+    for z in (ch - chh / 2, ch, ch + chh / 2):
+        mem.append(((cxc, cyT - cw / 2, z), (cxc, cyT + cw / 2, z), 0.6))
+    mem += [((cxc, cyT - cw / 2, ch - chh / 2), (cxc, cyT + cw / 2, ch + chh / 2), 0.35), ((cxc, cyT + cw / 2, ch - chh / 2), (cxc, cyT - cw / 2, ch + chh / 2), 0.35)]
+    joined("carriage", mem, steel)
+    for y in (-3.0, 3.0):
+        add_mesh(bpy.ops.mesh.primitive_cube_add, "rail", darkm, size=1, location=(cxT - Wt / 2 - 0.45, cyT + y, Ht / 2), scale=(0.35, 0.5, Ht))
     arms = []
+    L_arm = 12 + 4 * RV; wA = 1.4 + 0.3 * RV; hA = 2.4 + 0.5 * RV
     for s in (-1, 1):
         piv = bpy.data.objects.new(f"armpiv{s}", None); sc.collection.objects.link(piv); piv.location = (tx + RV + 5.67, ty + s * (RV + 2.4), ch)
-        arm = add_mesh(bpy.ops.mesh.primitive_cube_add, f"arm{s}", steel, size=1, location=(-(6 + 2 * RV), 0, 0), scale=(12 + 4 * RV, 1.4 + 0.3 * RV, 2.4 + 0.5 * RV))
-        arm.parent = piv; arms.append((piv, s))
+        # box truss: four chords, verticals and diagonals on every face, tapering slightly toward the tip
+        mem = []; nb = max(6, int(L_arm / 2.6)); yi = -s * wA / 2; yo = s * wA / 2
+        def zt(x): return hA / 2 * (1 - 0.25 * (-x / L_arm))
+        for yy in (yi, yo):
+            for sg in (-1, 1):
+                mem.append(((0, yy, sg * zt(0)), (-L_arm, yy, sg * zt(-L_arm)), 0.42))
+        for i in range(nb + 1):
+            x = -L_arm * i / nb; z = zt(x)
+            for yy in (yi, yo): mem.append(((x, yy, -z), (x, yy, z), 0.26))
+            for sg in (-1, 1): mem.append(((x, yi, sg * z), (x, yo, sg * z), 0.22))
+            if i < nb:
+                x2 = -L_arm * (i + 1) / nb; z2 = zt(x2); f = 1 if i % 2 else -1
+                for yy in (yi, yo): mem.append(((x, yy, f * z), (x2, yy, -f * z2), 0.18))
+                for sg in (-1, 1): mem.append(((x, yi if i % 2 else yo, sg * z), (x2, yo if i % 2 else yi, sg * z2), 0.15))
+        arm = joined(f"arm{s}", mem, steel, piv)
+        # catch rail along the top inner edge (where the pins come to rest) and bumper pads on the inner face
+        rail = add_mesh(bpy.ops.mesh.primitive_cube_add, "catchrail", railm, size=1, location=(-L_arm * 0.55, yi * 0.7, zt(-L_arm * 0.55) + 0.25),
+                        scale=(L_arm * 0.62, wA * 0.55, 0.32)); rail.parent = piv
+        for xx in (-0.35, -0.55, -0.75):
+            bp = add_mesh(bpy.ops.mesh.primitive_cube_add, "bumper", darkm, size=1, location=(L_arm * xx, yi - s * 0.25, 0), scale=(1.6, 0.5, hA * 0.55)); bp.parent = piv
+        hinge = add_mesh(bpy.ops.mesh.primitive_cylinder_add, "hinge", steel, vertices=24, radius=0.9, depth=hA + 1.6, location=(0, 0, 0)); hinge.parent = piv
+        act = add_mesh(bpy.ops.mesh.primitive_cylinder_add, "actuator", darkm, vertices=16, radius=0.32, depth=7.0, location=(-3.2, yo + s * 0.5, -0.4),
+                       rotation=(0, math.radians(90), 0)); act.parent = piv
+        arms.append((piv, s))
 
 # ------------------------------------------------------------------ booster (detailed model, video/vehicles_blender.py)
 sys.path.insert(0, os.path.dirname(os.path.abspath(sys.argv[sys.argv.index("--python") + 1])))
@@ -240,6 +295,15 @@ n_frames = int(round((T1 - T0) * FPS)) + 1
 sc.frame_start, sc.frame_end = 1, n_frames
 ign_t = D["events"].get("ignition") or 0.0
 td_t = D["events"].get("touchdown") or F[-1]["t"]
+# arms: swing closed smoothly over ~2.4 s once the pins are within ~16 m above the arms (or in time for the catch)
+t_close = None
+if D["catch"]:
+    for fr in F:
+        pz = Vector((0, 0, D["pin_height"])); pz.rotate(Quaternion(fr["quat"])); pz += Vector(fr["pos"])
+        if pz.z - D["catch_height"] < 16 and math.hypot(pz.x - D["tower_xy"][0], pz.y - D["tower_xy"][1]) < 5:
+            t_close = fr["t"]; break
+    t_cap = D["events"].get("captured", F[-1]["t"])
+    t_close = min(t_close if t_close is not None else 1e9, t_cap - 2.6)
 states = []
 for k in range(n_frames):
     t = T0 + k / FPS
@@ -295,9 +359,7 @@ for k in range(n_frames):
             pf.scale = (sz, sz, sz * 0.7)
         pf.keyframe_insert("location", frame=f); pf.keyframe_insert("scale", frame=f)
     if D["catch"]:
-        pin = Vector((0, 0, D["pin_height"])); pin.rotate(q); pin += pos
-        near = abs(pin.z - D["catch_height"]) < 15 and math.hypot(pin.x - D["tower_xy"][0], pin.y - D["tower_xy"][1]) < 4
-        close = 1.0 if (near or (t >= F[-1]["t"] - 0.01 and D["success"])) else 0.0
+        x_ = min(max((t - t_close) / 2.4, 0.0), 1.0); close = x_ * x_ * (3 - 2 * x_)
         for piv, s_ in arms:
             piv.rotation_euler = (0, 0, -s_ * (0.55 - 0.5 * close)); piv.keyframe_insert("rotation_euler", frame=f)   # open outward, close on the pins
 
@@ -311,11 +373,25 @@ def look(cam_pos, target, up=Vector((0, 0, 1)), roll=0.0):
     return rot
 cam.rotation_mode = "QUATERNION"
 prev_q = None; prev_pos = None
-OB_AZ = math.radians(float(arg("--onboard-az", "45")))
+OB_AZ = math.radians(float(arg("--onboard-az", "0" if KIND == "superheavy" else "45")))
 TRACK = Vector((-1500, 1100, 8))
-for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
-    f = k + 1
-    shake = Vector(((random.random() - .5), (random.random() - .5), 0)) * (0.002 + 0.006 * thr)
+# Camera smoothing must not restart where one render process hands over to the next: warm the smoothed cameras up
+# from the start of the shot (--seg-start), keyframing only this process's frames.
+SEG0 = float(arg("--seg-start", str(T0)))
+pre = []
+for k in range(int(round((T0 - SEG0) * FPS))):
+    tt = SEG0 + k / FPS; a_, b_, u_ = frame_at(tt)
+    p_ = Vector(a_["pos"]).lerp(Vector(b_["pos"]), u_); q_ = Quaternion(a_["quat"]).slerp(Quaternion(b_["quat"]), u_)
+    th_ = 0.0 if not a_.get("lit", True) else a_["thrust"]
+    pre.append((tt, p_, q_, th_, a_["gimbal"][0], a_["gimbal"][1], p_.z - V["l_bottom"], a_))
+def smooth_noise(t, seed):
+    """Deterministic, band-limited wobble in [-1, 1]: no frame-to-frame jitter, same in every render process."""
+    return (math.sin(2 * math.pi * 1.3 * t + seed) * 0.5 + math.sin(2 * math.pi * 2.9 * t + 2.1 * seed) * 0.3
+            + math.sin(2 * math.pi * 5.3 * t + 3.7 * seed) * 0.2)
+for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(pre + states):
+    f = k + 1 - len(pre)
+    amp = 0.0012 + 0.0025 * thr
+    shake = Vector((smooth_noise(t, 0.3), smooth_noise(t, 1.7), 0)) * amp
     if CAM == "onboard_top":
         # on the interstage just above a grid fin, looking down the side toward the engine end and the sea
         # camera boom between two fins, a grid fin in the near foreground at the side of the frame
@@ -332,12 +408,18 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
         upv = Vector((1, 0, 0)); upv.rotate(q)
         d = (tgt - cp).normalized(); right = d.cross(upv).normalized(); upv2 = right.cross(d)
         cam.data.lens = 13.0; cam.location = cp; cam.rotation_quaternion = Matrix((right, upv2, -d)).transposed().to_quaternion() @ Quaternion(Vector((1, 0, 0)), shake.x * 2)
+    elif CAM == "aerial":
+        # fixed high camera beside the drone ship: the pad, the deck edges and the stage all in frame, so a miss reads
+        cp = Vector((58.0, -92.0, 48.0)); cam.location = cp; cam.data.lens = 26
+        want = look(cp, Vector((pos.x * 0.45, pos.y * 0.45, min(max(pos.z * 0.42, 9.0), 160.0))))
+        cq = want if prev_q is None else prev_q.slerp(want, 0.1)
+        cam.rotation_quaternion = cq; prev_q = cq.copy()
     elif CAM == "cine":
         # slow orbit that tightens as the stage comes down; long lens, heavy smoothing
         if D["catch"]:     # stay on the open side, away from the tower
-            th_ = math.radians(150 + 1.6 * (t - T0)); dist = 95 + 0.05 * max(alt, 0)
+            th_ = math.radians(150 + 1.6 * (t - SEG0)); dist = 95 + 0.05 * max(alt, 0)
         else:
-            th_ = math.radians(-60 + 2.2 * (t - T0)); dist = 70 + 0.05 * max(alt, 0)
+            th_ = math.radians(-60 + 2.2 * (t - SEG0)); dist = 70 + 0.05 * max(alt, 0)
         want = pos + Vector((dist * math.cos(th_), dist * math.sin(th_), -6 + 0.02 * max(alt, 0)))
         want.z = max(want.z, 4.0)
         cp = want if prev_pos is None else prev_pos.lerp(want, 0.08)
@@ -353,13 +435,21 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
         cp = Vector((36, -21, 2.4)); cam.location = cp; cam.data.lens = 16
         tgt = Vector((pos.x * 0.55, pos.y * 0.55, max(pos.z - 8, 14) * 0.8))
         since = t - td_t
-        j = Vector(((random.random() - .5), (random.random() - .5), 0)) * (0.03 * (1.2 - since) if 0 < since < 1.2 else 0)
+        j = Vector((smooth_noise(t, 0.9), smooth_noise(t, 2.3), 0)) * (0.012 * (1.2 - since) if 0 < since < 1.2 else 0)
         cam.rotation_quaternion = look(cp, tgt) @ Quaternion(Vector((1, 0, 0)), j.x) @ Quaternion(Vector((0, 1, 0)), j.y)
     elif CAM == "tracker":
         dist = (pos - TRACK).length; cam.location = TRACK
         cam.data.lens = max(35, min(2400, 36 * dist / 130))     # keep ~130 m of sky across the frame
         want = look(TRACK, pos)
         cq = want if prev_q is None else prev_q.slerp(want, 0.18)
+        cam.rotation_quaternion = cq; prev_q = cq.copy()
+    elif CAM == "catch_wide":
+        # exterior three-quarter view from the open side: the tower top, both arms and the stage all in frame,
+        # held through the arms closing, the catch, shutdown and settling
+        tx, ty = D["tower_xy"]; ch = D["catch_height"]
+        cp = Vector((tx - 165.0, ty - 185.0, 62.0)); cam.location = cp; cam.data.lens = 40
+        want = look(cp, Vector((tx + 3.0, ty, ch - 14.0)).lerp(pos + Vector((0, 0, 8)), 0.3))
+        cq = want if prev_q is None else prev_q.slerp(want, 0.06)
         cam.rotation_quaternion = cq; prev_q = cq.copy()
     elif CAM in ("tower", "arm"):
         tx, ty = D["tower_xy"]; ch = D["catch_height"]
@@ -371,8 +461,13 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(states):
             cp = Vector((tx + RV + 1.0, ty + 1.5, ch + 26.0)); cam.data.lens = 16    # high on the tower face, looking down at the arms
             tgt = Vector((tx, ty, ch - 6)).lerp(pos + Vector((0, 0, D["pin_height"] - 10)), 0.35)
         cam.location = cp; cam.rotation_quaternion = look(cp, tgt)
-    cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
-    cam.data.keyframe_insert("lens", frame=f)
+    # depth precision: a 0.1 m near plane with a 2-3 km long-lens shot z-fights the hull into streaks, so push the
+    # near plane out with the distance to the stage (but keep close-ups and the sea under low cameras)
+    dcam = (cam.location - pos).length
+    cam.data.clip_start = max(0.1, (0.35 if CAM == "tracker" else 0.04) * dcam)
+    if f >= 1:
+        cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_quaternion", frame=f)
+        cam.data.keyframe_insert("lens", frame=f); cam.data.keyframe_insert("clip_start", frame=f)
 
 for o in bpy.data.objects:   # step the keyframes linearly: they already come at the video frame rate
     if o.animation_data and o.animation_data.action:

@@ -66,20 +66,20 @@ def sooty_white(name="f9_paint", seed=0.0):
         if nm in b.inputs: b.inputs[nm].default_value = 0.25
     tc = N.new("ShaderNodeTexCoord"); sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
     # height term: heavy soot below ~10 m, fading by ~34 m
-    h = N.new("ShaderNodeMapRange"); h.inputs["From Min"].default_value = 4; h.inputs["From Max"].default_value = 36
-    h.inputs["To Min"].default_value = 0.75; h.inputs["To Max"].default_value = 0.05; L.new(sep.outputs["Z"], h.inputs["Value"])
+    h = N.new("ShaderNodeMapRange"); h.inputs["From Min"].default_value = 2; h.inputs["From Max"].default_value = 18
+    h.inputs["To Min"].default_value = 0.7; h.inputs["To Max"].default_value = 0.0; L.new(sep.outputs["Z"], h.inputs["Value"])
     # side term: the windward side picks up more soot during the entry burn
     sd = N.new("ShaderNodeMapRange"); sd.inputs["From Min"].default_value = -1.83; sd.inputs["From Max"].default_value = 1.83
     sd.inputs["To Min"].default_value = -0.18; sd.inputs["To Max"].default_value = 0.18; L.new(sep.outputs["X"], sd.inputs["Value"])
     # streaks: noise stretched along the body
-    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.9, 0.9, 0.06); mp.inputs["Location"].default_value = (seed, 0, 0)
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.35, 0.35, 0.22); mp.inputs["Location"].default_value = (seed, 0, 0)   # soft blotches, no streaks
     L.new(tc.outputs["Object"], mp.inputs[0])
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 2.5; nz.inputs["Detail"].default_value = 6; nz.inputs["Roughness"].default_value = 0.65
     L.new(mp.outputs[0], nz.inputs[0])
     st = N.new("ShaderNodeMapRange"); st.inputs["From Min"].default_value = 0.35; st.inputs["From Max"].default_value = 0.65
-    st.inputs["To Min"].default_value = -0.16; st.inputs["To Max"].default_value = 0.16; L.new(nz.outputs["Fac"], st.inputs["Value"])
+    st.inputs["To Min"].default_value = -0.12; st.inputs["To Max"].default_value = 0.12; L.new(nz.outputs["Fac"], st.inputs["Value"])
     fine = N.new("ShaderNodeTexNoise"); fine.inputs["Scale"].default_value = 6; fine.inputs["Detail"].default_value = 3
-    fm = N.new("ShaderNodeMath"); fm.operation = "MULTIPLY"; fm.inputs[1].default_value = 0.08; L.new(fine.outputs["Fac"], fm.inputs[0])
+    fm = N.new("ShaderNodeMath"); fm.operation = "MULTIPLY"; fm.inputs[1].default_value = 0.0; L.new(fine.outputs["Fac"], fm.inputs[0])
     a1 = N.new("ShaderNodeMath"); a1.operation = "ADD"; L.new(h.outputs[0], a1.inputs[0]); L.new(sd.outputs[0], a1.inputs[1])
     a2 = N.new("ShaderNodeMath"); a2.operation = "ADD"; L.new(a1.outputs[0], a2.inputs[0]); L.new(st.outputs[0], a2.inputs[1])
     a3 = N.new("ShaderNodeMath"); a3.operation = "ADD"; a3.use_clamp = True; L.new(a2.outputs[0], a3.inputs[0]); L.new(fm.outputs[0], a3.inputs[1])
@@ -97,21 +97,21 @@ def sooty_white(name="f9_paint", seed=0.0):
 def stainless(name="ss", soot=True):
     """Unpainted stainless steel with heat tint and soot toward the engine end (object Z = height above the bells)."""
     m = bpy.data.materials.new(name); m.use_nodes = True; N, L, b = _nodes(m)
-    b.inputs["Metallic"].default_value = 0.7
+    b.inputs["Metallic"].default_value = 0.92
     tc = N.new("ShaderNodeTexCoord"); sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs[0])
-    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1.5, 1.5, 0.08); L.new(tc.outputs["Object"], mp.inputs[0])
+    mp = N.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (0.3, 0.3, 0.3); L.new(tc.outputs["Object"], mp.inputs[0])
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3; nz.inputs["Detail"].default_value = 8; L.new(mp.outputs[0], nz.inputs[0])
     h = N.new("ShaderNodeMapRange"); h.inputs["From Min"].default_value = 0; h.inputs["From Max"].default_value = 10
     h.inputs["To Min"].default_value = 0.7; h.inputs["To Max"].default_value = 0.0; L.new(sep.outputs["Z"], h.inputs["Value"])
     a = N.new("ShaderNodeMath"); a.operation = "MULTIPLY_ADD"; a.use_clamp = True
-    L.new(nz.outputs["Fac"], a.inputs[0]); a.inputs[1].default_value = 0.35; L.new(h.outputs[0], a.inputs[2])
+    L.new(nz.outputs["Fac"], a.inputs[0]); a.inputs[1].default_value = 0.12; L.new(h.outputs[0], a.inputs[2])
     ramp = N.new("ShaderNodeValToRGB"); L.new(a.outputs[0], ramp.inputs[0])
     e = ramp.color_ramp.elements
-    e[0].position = 0.15; e[0].color = (0.86, 0.86, 0.87, 1)
+    e[0].position = 0.15; e[0].color = (0.6, 0.605, 0.62, 1)      # stainless reads mid-grey, not white
     e[1].position = 0.95; e[1].color = (0.06, 0.05, 0.045, 1)
     t = e.new(0.55); t.color = (0.55, 0.47, 0.38, 1)        # straw-to-brown heat tint
     L.new(ramp.outputs[0], b.inputs["Base Color"])
-    rr = N.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.32; rr.inputs["To Max"].default_value = 0.7
+    rr = N.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.34; rr.inputs["To Max"].default_value = 0.7
     L.new(a.outputs[0], rr.inputs["Value"]); L.new(rr.outputs[0], b.inputs["Roughness"])
     return m
 
@@ -298,10 +298,11 @@ def build_superheavy(rig, z_c):
         a = 2 * math.pi * k / 24
         _box(f"hsr_post{k}", (0.35, 0.5, S["interstage"]), (math.cos(a) * r, math.sin(a) * r, S["tank_top"] + S["interstage"] / 2), ss, base, Euler((0, 0, a)))
     _cyl("sh_hsr_top", r * 1.004, top - 0.25, top, ss, base, seg=128, cap=False)
-    # chines: four strakes on the lower (oxygen) tank
+    # chines: four strakes on the lower (oxygen) tank; brushed and sooty, so their flat faces don't flash white
+    chm = mat("sh_chine", (0.3, 0.3, 0.31), 0.62, 0.7)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
-        _box(f"chine{k}", (0.55, 0.25, 30.0), (math.cos(a) * (r + 0.2), math.sin(a) * (r + 0.2), skirt + 17), ss, base, Euler((0, 0, a)))
+        _box(f"chine{k}", (0.55, 0.25, 30.0), (math.cos(a) * (r + 0.24), math.sin(a) * (r + 0.24), skirt + 17), chm, base, Euler((0, 0, a)))
     # engines: 3 centre, 10 inner ring (gimbaled), 20 outer ring (fixed) behind a shroud
     prof = [(S["bell_exit_d"] / 2, 0.0), (0.58, 0.35), (0.45, 0.8), (0.3, S["bell_len"] - 0.1), (0.32, S["bell_len"] + 0.3)]
     gim = _empty("gimbal", base, (0, 0, S["bell_len"] - 0.1))
