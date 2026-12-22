@@ -19,6 +19,8 @@ ap.add_argument("--camera", default="aerial"); ap.add_argument("--before", type=
 ap.add_argument("--after", type=float, default=2.6); ap.add_argument("--fps", type=int, default=30)
 ap.add_argument("--panel", default="960x720"); ap.add_argument("--samples", type=int, default=10)
 ap.add_argument("--workers", type=int, default=4); ap.add_argument("--resume", action="store_true")
+ap.add_argument("--trim", type=float, default=0.0, help="seconds to drop from the start when compositing")
+ap.add_argument("--composite-only", action="store_true", help="reuse frames already rendered")
 a = ap.parse_args()
 PW, PH = map(int, a.panel.split("x"))
 flights = []
@@ -37,7 +39,8 @@ for f in flights:
            "--res", a.panel, "--samples", str(a.samples), "--workers", str(a.workers), "--no-overlay", "--hold", "0",
            "--out", os.path.join("/tmp/booster_video", tag + ".mp4")] + (["--resume"] if a.resume else [])
     print("render", f["label"], f["t0"], f["t1"], flush=True)
-    subprocess.run(cmd, check=True, cwd=ROOT)
+    if not a.composite_only:
+        subprocess.run(cmd, check=True, cwd=ROOT)
 
 
 def state(D, t):
@@ -47,40 +50,42 @@ def state(D, t):
     return F[i]
 
 
-W = PW * len(flights); H = PH + 96
+W = PW * len(flights); H = PH + 110
 out = "/tmp/booster_video/cmp_final"; shutil.rmtree(out, ignore_errors=True); os.makedirs(out)
-fT, fL, fB, fS = font(30, True), font(22, True), font(34, True), font(16, True)
+fT, fL, fB, fS = font(34, True), font(25, True), font(36, True), font(23, True)
 n = min(len(os.listdir(f["work"])) for f in flights)
 hold = int(2.0 * a.fps)
-for k in range(n + hold):
-    kk = min(k, n - 1)
+k0 = int(a.trim * a.fps)
+for k in range(n - k0 + hold):
+    kk = min(k + k0, n - 1)
     canvas = Image.new("RGB", (W, H), (8, 14, 22)); d = ImageDraw.Draw(canvas)
     if a.title:
-        d.text((24, 14), a.title, font=fT, fill=(235, 240, 245))
-        d.text((24, 56), f"Goal: touch down inside the inner {flights[0]['D']['pad_radius']:.0f} m ring, upright and slow. Same wind, sensor noise and rocket for both.", font=fS, fill=(170, 182, 196))
+        d.text((24, 12), a.title, font=fT, fill=(235, 240, 245))
+        d.text((24, 60), f"Goal: touch down inside the inner {flights[0]['D']['pad_radius']:.0f} m ring, upright and slow. Same wind, sensor noise and rocket for both.", font=fS, fill=(170, 182, 196))
     for i, f in enumerate(flights):
         im = Image.open(os.path.join(f["work"], f"{kk:05d}.png")).convert("RGB")
-        canvas.paste(im, (i * PW, 96))
+        canvas.paste(im, (i * PW, 110))
         t = f["t0"] + kk / a.fps; st = state(f["D"], t)
         x0 = i * PW
         pd = ImageDraw.Draw(canvas, "RGBA")
-        pd.rectangle((x0, 96, x0 + PW, 96 + 48), fill=(0, 0, 0, 120))
-        pd.text((x0 + 18, 106), f["label"], font=fL, fill=(255, 255, 255, 240))
+        pd.rectangle((x0, 110, x0 + PW, 110 + 54), fill=(0, 0, 0, 130))
+        pd.text((x0 + 18, 120), f["label"], font=fL, fill=(255, 255, 255, 240))
         vx, vy, vz = st["vel"]; spd = math.sqrt(vx * vx + vy * vy + vz * vz) * 3.6
         alt = max(st["pos"][2] - f["D"]["vehicle"]["l_bottom"], 0)
         miss = math.hypot(st["pos"][0], st["pos"][1])
-        pd.rectangle((x0, 96 + PH - 52, x0 + PW, 96 + PH), fill=(0, 0, 0, 120))
-        pd.text((x0 + 18, 96 + PH - 42), f"{spd:,.0f} km/h    {alt:,.0f} m up    {miss:.0f} m from pad centre", font=fS, fill=(230, 236, 242, 235))
+        pd.rectangle((x0, 110 + PH - 56, x0 + PW, 110 + PH), fill=(0, 0, 0, 120))
+        pd.text((x0 + 18, 110 + PH - 44), f"{spd:,.0f} km/h    {alt:,.0f} m up    {miss:.0f} m from pad centre", font=fS, fill=(230, 236, 242, 235))
         if t >= f["td"] - 0.05:
             ok = f["D"].get("success"); sd = state(f["D"], f["td"]); m0 = math.hypot(sd["pos"][0], sd["pos"][1])
             msg = (f"LANDED  {m0:.1f} m from centre" if ok else
                    ("TIPPED OVER" if f["D"].get("outcome") == "tipped_after_contact" else f"MISSED THE TARGET RING  {m0:.0f} m off"))
             col = (38, 170, 90, 230) if ok else (220, 60, 50, 230)
             tw = pd.textlength(msg, font=fB)
-            pd.rounded_rectangle((x0 + PW / 2 - tw / 2 - 18, 96 + PH / 2 - 34, x0 + PW / 2 + tw / 2 + 18, 96 + PH / 2 + 30), 10, fill=col)
-            pd.text((x0 + PW / 2 - tw / 2, 96 + PH / 2 - 24), msg, font=fB, fill=(255, 255, 255, 255))
+            yb = 110 + 82
+            pd.rounded_rectangle((x0 + PW / 2 - tw / 2 - 18, yb, x0 + PW / 2 + tw / 2 + 18, yb + 60), 10, fill=col)
+            pd.text((x0 + PW / 2 - tw / 2, yb + 10), msg, font=fB, fill=(255, 255, 255, 255))
         if i:
-            d.line((x0, 96, x0, H), fill=(8, 14, 22), width=4)
+            d.line((x0, 110, x0, H), fill=(8, 14, 22), width=4)
     canvas.save(os.path.join(out, f"{k:05d}.png"))
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", os.path.join(out, "%05d.png"),
                 "-c:v", "libx264", "-crf", "21", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.out], check=True)

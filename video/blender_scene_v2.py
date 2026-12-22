@@ -265,7 +265,7 @@ sb.inputs["Base Color"].default_value = (0.62, 0.6, 0.58, 1); sb.inputs["Roughne
 lw = sn.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.35
 inv = sn.nodes.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.0; sn.links.new(lw.outputs["Facing"], inv.inputs[1])
 pw = sn.nodes.new("ShaderNodeMath"); pw.operation = "POWER"; pw.inputs[1].default_value = 2.2; sn.links.new(inv.outputs[0], pw.inputs[0])
-ml = sn.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; ml.inputs[1].default_value = 0.4; sn.links.new(pw.outputs[0], ml.inputs[0])
+ml = sn.nodes.new("ShaderNodeMath"); ml.operation = "MULTIPLY"; ml.inputs[1].default_value = 0.26; sn.links.new(pw.outputs[0], ml.inputs[0])
 sn.links.new(ml.outputs[0], sb.inputs["Alpha"]); smokem.blend_method = "BLEND"; smokem.shadow_method = "NONE"; smokem.show_transparent_back = False
 cloudtex = bpy.data.textures.new("cloud", "CLOUDS"); cloudtex.noise_scale = 0.6
 PUFFS = []
@@ -355,7 +355,7 @@ for k in range(n_frames):
             age = t - plume_hit[0]; rad = (4 + 9 * min(age, 4) ** 0.6) * k_
             wind = Vector((a["wind"][0], a["wind"][1], 0)) * age * 0.6 if "wind" in a else Vector((0, 0, 0))
             pf.location = Vector((nz.x + rad * math.cos(ang), nz.y + rad * math.sin(ang), 1.5 + 1.8 * min(age, 6))) + wind
-            sz = (2.0 + 2.6 * min(age, 5) ** 0.7) * k_
+            sz = (1.6 + 1.7 * min(age, 5) ** 0.7) * k_        # thin steam, not cotton balls hiding the deck
             pf.scale = (sz, sz, sz * 0.7)
         pf.keyframe_insert("location", frame=f); pf.keyframe_insert("scale", frame=f)
     if D["catch"]:
@@ -411,7 +411,7 @@ for k, (t, pos, q, thr, gx, gy, alt, a) in enumerate(pre + states):
     elif CAM == "aerial":
         # fixed high camera beside the drone ship: the pad, the deck edges and the stage all in frame, so a miss reads
         cp = Vector((58.0, -92.0, 48.0)); cam.location = cp; cam.data.lens = 26
-        want = look(cp, Vector((pos.x * 0.45, pos.y * 0.45, min(max(pos.z * 0.42, 9.0), 160.0))))
+        want = look(cp, Vector((pos.x * 0.45, pos.y * 0.45, min(max(pos.z * 0.5, 9.0), 230.0))))
         cq = want if prev_q is None else prev_q.slerp(want, 0.1)
         cam.rotation_quaternion = cq; prev_q = cq.copy()
     elif CAM == "cine":

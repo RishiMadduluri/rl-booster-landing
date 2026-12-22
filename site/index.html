@@ -99,7 +99,8 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
     <div class="fig"><b class="hot">98.7%</b><span>caught, 300 unseen starts (95% interval 96.6-99.5%)</span></div>
     <div class="fig"><b>16 / 16</b><span>caught when the same controller flies in MuJoCo with the solid tower and arms</span></div>
    </div>
-   <p style="color:#a9bccf;font-size:14px;margin-top:14px">An early version ran out of propellant above the arms with a 25 t reserve; residual propellant isn't published, so the preset now carries an estimated 60 t.</p>
+   <p style="color:#a9bccf;font-size:14px;margin-top:14px">The video follows the flight through the arms closing and the catch; the few seconds after capture (load on the arms, engines off, settling) are an animation added after the simulation ends.</p>
+   <p style="color:#a9bccf;font-size:14px;margin-top:8px">An early version ran out of propellant above the arms with a 25 t reserve; residual propellant isn't published, so the preset now carries an estimated 60 t.</p>
   </div>
  </div>
 </div></section>
@@ -145,6 +146,20 @@ footer{color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
   <thead><tr><th>Idea</th><th>Held-out result</th><th>Verdict</th></tr></thead>
   <tbody id="rlt"></tbody></table></div>
  <p class="cap">All on CPU at a few million steps; GPU-scale runs on the HPC3 cluster continue from the tuned controller.</p>
+</div></section>
+
+<section class="band" id="learned" style="background:var(--sea);color:#eef4fa"><div class="wrap">
+ <h2>Where learning beats the hand-tuned controller</h2>
+ <p style="color:#c9d7e4">With noisy sensors, gusty wind and a randomised rocket, a policy trained on the HPC3 cluster to schedule the controller's gains in flight lands more often than the best hand-tuned controller with a Kalman filter. Both fly the identical start in each video below; they are picked from the starts where the classical controller fails and the learned one lands.</p>
+ <div class="figs" style="margin:10px 0 22px">
+  <div class="fig"><b class="hot">128 / 160</b><span>landed by the learned gain schedule (80%, 95% interval 73-86%)</span></div>
+  <div class="fig"><b>114 / 160</b><span>landed by tuned cascade + Kalman filter on the same 160 starts (71%, 64-78%)</span></div>
+ </div>
+ <figure style="margin:0 0 26px"><div class="film"><video src="compare_start70.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp70.jpg"></video></div>
+  <figcaption class="cap" style="color:#a9bccf">Start 70, 12 m/s wind: the classical controller touches down 23 m from centre, near the edge of the deck, and tips over; the learned schedule lands 4 m from centre.</figcaption></figure>
+ <figure style="margin:0"><div class="film"><video src="compare_start45.mp4" muted loop playsinline controls preload="metadata" poster="poster_cmp45.jpg"></video></div>
+  <figcaption class="cap" style="color:#a9bccf">Start 45, 9 m/s wind: the classical controller lands 27 m from centre, outside the 10 m target ring; the learned schedule lands 1.7 m from centre.</figcaption></figure>
+ <p style="color:#a9bccf;font-size:14px;margin-top:16px">It is not a clean sweep: on an earlier set of 48 starts a different training seed landed 31 against the filtered controller's 33. Gains come from the noisy-sensor setting; on clean sensors the tuned controller is still the one to beat.</p>
 </div></section>
 
 <section class="band" id="run"><div class="wrap">
