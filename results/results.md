@@ -1,3 +1,6 @@
+> **Correction, 2026-12-22:** the `[mujoco]` rows below predate a fix (the stage kept its starting mass while burning propellant).
+> Rerun on the fixed model, 100 starts each: drop cascade 99.0% [94.6, 99.8], terminal cascade 94.0% [87.5, 97.2], terminal
+> PPO-residual 96.0% [90.2, 98.4], landing_burn cascade 46.0% [36.6, 55.7] (17 tipped after contact).
 
 ### Evaluation 2026-12-21 20:32 (500 held-out episodes each, seed 12345)
 
