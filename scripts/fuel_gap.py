@@ -1,5 +1,5 @@
 """Fuel-optimality gap: how much more propellant each controller burns than the LCvx optimum
-for the same start (PLAN.md headline metric; Gaudet et al. 2018 reported +18% for PPO).
+for the same start (docs/PLAN.md headline metric; Gaudet et al. 2018 reported +18% for PPO).
 
 The optimum is the free-final-time LCvx solution from the initial state with the true mass and no
 disturbances. LCvx ignores drag, which helps braking, so a controller can come in slightly under it;

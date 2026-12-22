@@ -5,7 +5,19 @@ A Falcon 9-class first stage on its landing burn, in 6 degrees of freedom: one M
 - **MuJoCo** (`booster/mujoco_env.py`): real legs on a drone-ship deck, a tower and chopstick arms, and a stand-up check after touchdown (does the stage stay upright once the engine cuts?).
 - **PyTorch twin** (`booster/env.py`): the same forces integrated directly, thousands of envs per GPU, for fast RL. Agrees with MuJoCo within 0.5 m over 2 s of powered flight (tested).
 
-Baselines are the classical stack: a cascaded controller (hoverslam ignition, braking profile, lateral divert, attitude allocation to gimbal, fins and RCS) and **lossless-convexification guidance** (cvxpy + CLARABEL, the CVXGEN-style convex method SpaceX says it flies), against **PPO** and **residual PPO**. How SpaceX does it, with sources: [RESEARCH.md](RESEARCH.md). Milestones and paste-ready Claude Code prompts: [PLAN.md](PLAN.md). Repo rules for Claude Code: [CLAUDE.md](CLAUDE.md).
+Baselines are the classical stack: a cascaded controller (hoverslam ignition, braking profile, lateral divert, attitude allocation to gimbal, fins and RCS) and **lossless-convexification guidance** (cvxpy + CLARABEL, the CVXGEN-style convex method SpaceX says it flies), against **PPO** and **residual PPO**. How SpaceX does it, with sources: [docs/RESEARCH.md](docs/RESEARCH.md). Milestones and paste-ready Claude Code prompts: [docs/PLAN.md](docs/PLAN.md). Repo rules for Claude Code: [.claude/CLAUDE.md](.claude/CLAUDE.md).
+
+## Videos
+Click a picture to open the MP4 (1080p). All are simulation renders.
+
+| Classical controller against RL, same start | One full RL flight |
+|---|---|
+| [![Landing side by side](page/side_by_side_landing.jpg)](page/side_by_side_landing.mp4)<br>**[Landing](page/side_by_side_landing.mp4)**: classical misses the ship, RL lands | [![Full RL landing](page/full_rl_landing.jpg)](page/full_rl_landing.mp4)<br>**[Full landing](page/full_rl_landing.mp4)**: 11.4 m/s wind, 0.6 m from the centre |
+| [![Tower catch side by side](page/side_by_side_catch.jpg)](page/side_by_side_catch.mp4)<br>**[Tower catch](page/side_by_side_catch.mp4)**: classical hits the tower, RL is caught | [![Full RL catch](page/full_rl_catch.jpg)](page/full_rl_catch.mp4)<br>**[Full catch](page/full_rl_catch.mp4)**: 7.1 m/s wind, 0.1 m from the target |
+
+The side-by-side flights were picked to show the difference; over the 96 random starts each came from, landings were 80 with RL against 68,
+and catches 83 against 81. The catch videos fly the first version of the RL catch models (about 90% on the final test, 91% for the current
+ones), and the settling onto the arms is animated. To see everything on one page, clone the repo and open `page/index.html`.
 
 ## Run it today (Windows, RTX 2070 Super)
 ```powershell
@@ -77,7 +89,7 @@ What did not help: a learned flight planner (57 to 59%, below the 65% it started
 | landing_burn_dr | Cascade | PyTorch | 30.4% [26.5, 34.6] | 500 |
 | catch | Cascade | PyTorch | 9.2% [7.0, 12.1] | 500 |
 
-What it says: the classical stack is strong on the short stages and falls apart where the problem gets real (ignition timing, a big divert, randomisation, a 1 m catch window), which is exactly where learning has room. A few million CPU steps of residual PPO gives no significant gain yet, and flat PPO from scratch gets nothing, matching Kumar & Dubey's 0%. The real RL runs are 1e8+ steps per stage on a GPU (PLAN.md M3-M7). The MuJoCo backend already shows the grader gap: on the full burn, 17 of 100 episodes ended with the stage tipping over after its legs touched, which a single-instant touchdown check cannot see. Full tables with failure breakdowns: [results/results.md](results/results.md).
+What it says: the classical stack is strong on the short stages and falls apart where the problem gets real (ignition timing, a big divert, randomisation, a 1 m catch window), which is exactly where learning has room. A few million CPU steps of residual PPO gives no significant gain yet, and flat PPO from scratch gets nothing, matching Kumar & Dubey's 0%. The real RL runs are 1e8+ steps per stage on a GPU (docs/PLAN.md M3-M7). The MuJoCo backend already shows the grader gap: on the full burn, 17 of 100 episodes ended with the stage tipping over after its legs touched, which a single-instant touchdown check cannot see. Full tables with failure breakdowns: [results/results.md](results/results.md).
 
 ## Layout
 ```
@@ -86,6 +98,8 @@ scripts/  train.py  evaluate.py  render.py  mujoco_view.py  bench.py  build_show
 tests/    test_physics.py  test_mujoco.py
 hpc3/     setup.sh  train.slurm  sweep.sh  curriculum.sh  apptainer.slurm  FIRST_PROMPT.md
 cloud/    runpod.md
+docs/     PLAN.md  RESEARCH.md  STATUS.md      .claude/  CLAUDE.md (rules for Claude Code)
+page/     project page (index.html) with the four rendered videos
 renders/  HTML replays and plots      runs/  checkpoints and logs      results/  tables
 ```
 

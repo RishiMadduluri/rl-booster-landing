@@ -17,7 +17,7 @@ the "grader gap" from your knowledge base (simulator-exploitation--evaluator-hac
 
 GPU scaling: this backend steps N MuJoCo models on the CPU (one model per env, because each env
 burns propellant and has its own randomised mass). For thousands of envs, port `xml()` to MJX or
-MuJoCo Warp (milestone M8 in PLAN.md); the force code is already vectorised.
+MuJoCo Warp (milestone M8 in docs/PLAN.md); the force code is already vectorised.
 """
 from __future__ import annotations
 import copy

@@ -1,9 +1,9 @@
 # CLAUDE.md — booster-landing
 
-Context for Claude Code sessions working in this repo. Read this first, then PLAN.md for milestones.
+Context for Claude Code sessions working in this repo. Read this first, then docs/PLAN.md for milestones.
 
 ## Goal
-A 3-D, 6-DoF simulation of a Falcon 9-class first stage doing its landing burn (and a Super Heavy-style tower catch), where an RL policy learns to land on its own, scored honestly against the classical stack SpaceX-style vehicles actually use: convex-optimisation guidance (lossless convexification, CVXGEN lineage) plus thrust-vector, grid-fin and RCS attitude control. Background and sources: RESEARCH.md.
+A 3-D, 6-DoF simulation of a Falcon 9-class first stage doing its landing burn (and a Super Heavy-style tower catch), where an RL policy learns to land on its own, scored honestly against the classical stack SpaceX-style vehicles actually use: convex-optimisation guidance (lossless convexification, CVXGEN lineage) plus thrust-vector, grid-fin and RCS attitude control. Background and sources: docs/RESEARCH.md.
 
 ## Layout
 ```

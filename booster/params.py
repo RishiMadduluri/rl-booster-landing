@@ -1,6 +1,6 @@
 """Vehicle, world and task parameters.
 
-Numbers marked [pub] come from public sources (see RESEARCH.md); numbers marked
+Numbers marked [pub] come from public sources (see docs/RESEARCH.md); numbers marked
 [est] are my engineering estimates because SpaceX does not publish them. Change
 them freely; the tests only check physics consistency, not these values.
 """
