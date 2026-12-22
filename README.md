@@ -144,31 +144,7 @@ Needs Blender 4.x (`blender` on PATH; on a headless Linux box run under `xvfb-ru
 Rebuild it after any training run; on HPC3 the first prompt does this for you. No logos or branding of any real company are used.
 Linux/Mac: same commands with `source .venv/bin/activate`. HPC3: paste `hpc3/FIRST_PROMPT.md` into a Claude Code session on the cluster; it sets up the env, benchmarks a GPU node, submits `hpc3/sweep.sh` and rebuilds the showcase from the trained checkpoints. Rented GPU: [cloud/runpod.md](cloud/runpod.md) (the whole planned sweep is estimated at $5-18).
 
-## First results (held-out seed 12345, Dec 21, 2026; MuJoCo rows rerun Dec 22 after its mass fix)
-| Stage | Controller | Backend | Success [95% CI] | Episodes |
-|---|---|---|---|---|
-| drop | Cascade | PyTorch | 98.6% [97.1, 99.3] | 500 |
-| drop | Cascade | MuJoCo | 99.0% [94.6, 99.8] | 100 |
-| drop | PPO from scratch (6M steps) | PyTorch | 0% [0, 0.8] | 500 |
-| terminal | Cascade | PyTorch | 90.0% [87.1, 92.3] | 500 |
-| terminal | Cascade | MuJoCo | 94.0% [87.5, 97.2] | 100 |
-| terminal | LCvx guidance + cascade attitude | PyTorch | 83.0% [74.5, 89.1] | 100 |
-| terminal | Residual PPO on cascade (6M steps) | PyTorch | 91.6% [88.8, 93.7] | 500 |
-| terminal | same policy, unseen backend | MuJoCo | 96.0% [90.2, 98.4] | 100 |
-| landing_burn | Cascade | PyTorch | 41.8% [37.6, 46.2] | 500 |
-| landing_burn | Cascade | MuJoCo | 46.0% [36.6, 55.7]; 17% tip over after contact | 100 |
-| landing_burn | Residual PPO on cascade (6M steps) | PyTorch | 39.6% [35.4, 44.0] | 500 |
-| landing_burn | Residual PPO, β 0.5, second seed (6M steps) | PyTorch | 40.6% [36.4, 45.0] | 500 |
-| landing_burn | PPO picks cascade gains, action chunks of 20 steps (4M steps) | PyTorch | 43.6% [39.3, 48.0] | 500 |
-| landing_burn | **Cascade with gains found by cross-entropy search** | PyTorch | **74.4% [70.4, 78.0]** | 500 |
-| landing_burn_dr | Cascade | PyTorch | 30.4% [26.5, 34.6] | 500 |
-| catch | Cascade | PyTorch | 9.2% [7.0, 12.1] | 500 |
-| catch | Cascade | MuJoCo | 4 of 48 caught (8%) | 48 |
-| catch | Residual PPO on cascade (6M steps) | PyTorch | 10.2% [7.8, 13.2] | 500 |
-
-What it says: the classical stack is strong on the short stages and falls apart where the problem gets real (ignition timing, a big divert, randomisation, a 1 m catch window), which is exactly where learning has room. A few million CPU steps of residual PPO gives no significant gain yet, and flat PPO from scratch gets nothing, matching Kumar & Dubey's 0%. The real RL runs are 1e8+ steps per stage on a GPU (docs/PLAN.md M3-M7). The MuJoCo backend already shows the grader gap: on the full burn, 17 of 100 episodes ended with the stage tipping over after its legs touched, which a single-instant touchdown check cannot see. Full tables with failure breakdowns: [results/results.md](results/results.md).
-
-### RL ideas tried on the hard stages (all CPU, a few million steps)
+## RL ideas tried on the hard stages (all CPU, a few million steps)
 | Idea | Where | Held-out result | Verdict |
 |---|---|---|---|
 | Flat PPO from scratch | drop | 0% | the stage is too unstable to find a landing by chance |
