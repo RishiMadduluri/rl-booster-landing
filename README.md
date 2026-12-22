@@ -54,8 +54,8 @@ Landing burn with noisy sensors, wind up to 12 m/s plus gusts and a randomised r
 MuJoCo agrees on 300 starts: 67.0% for the best classical controller, 73.0 to 73.7% for RL. Failure reasons, wind breakdown and
 figure: [results/final/README.md](results/final/README.md).
 
-Tower catch from the full burn, wind up to 8 m/s plus gusts, 16,384 never-seen starts: original 3.9%, tuned 79.6%, tuned + Kalman
-filter 81.2%, **RL 89.6%, 89.4%, 89.1%** (3 seeds). MuJoCo on 300 starts: 77.0% against 87.3 to 88.0% for RL.
+Tower catch from the full burn, wind up to 8 m/s plus gusts, 16,384 never-seen starts: original 4.0%, tuned 79.9%, tuned + Kalman
+filter 81.5%, **RL 91.3%, 91.4%, 91.4%** (3 seeds). MuJoCo on 300 starts: 77.0% against 89.7 to 90.3% for RL.
 
 What did not help: a learned flight planner (57 to 59%, below the 65% it started from), a wider set of adjustable settings (74.2% against
 74.8% on validation starts) and two decisions per second (74.1%).

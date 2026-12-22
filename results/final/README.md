@@ -35,12 +35,12 @@ RL's remaining failures are mostly the same two as the classical controller's: t
 
 | Controller | Fast simulator, 16,384 starts [95% CI] | MuJoCo, 300 starts [95% CI] | Propellant per catch |
 |---|---|---|---|
-| Cascade, original gains | 3.9% [3.6, 4.2] | 4.7% [2.8, 7.7] | 4,543 kg |
-| Cascade, search-tuned | 79.6% [79.0, 80.2] | 77.3% [72.3, 81.7] | 5,366 kg |
-| Tuned + Kalman filter | 81.2% [80.6, 81.8] | 77.0% [71.9, 81.4] | 5,457 kg |
-| RL seed 0 (sched) | 89.6% [89.1, 90.0] | 88.0% [83.8, 91.2] | 5,177 kg |
-| RL seed 1 (sched) | 89.4% [88.9, 89.8] | 87.3% [83.1, 90.6] | 5,168 kg |
-| RL seed 2 (sched) | 89.1% [88.6, 89.6] | 87.3% [83.1, 90.6] | 5,172 kg |
+| Cascade, original gains | 4.0% [3.7, 4.3] | 4.7% [2.8, 7.7] | 4,536 kg |
+| Cascade, search-tuned | 79.9% [79.3, 80.5] | 77.3% [72.3, 81.7] | 5,363 kg |
+| Tuned + Kalman filter | 81.5% [80.8, 82.0] | 77.0% [71.9, 81.4] | 5,455 kg |
+| RL seed 0 (sched) | 91.3% [90.8, 91.7] | 90.3% [86.5, 93.2] | 5,131 kg |
+| RL seed 1 (sched) | 91.4% [91.0, 91.9] | 90.0% [86.1, 92.9] | 5,133 kg |
+| RL seed 2 (sched) | 91.4% [91.0, 91.8] | 89.7% [85.7, 92.6] | 5,134 kg |
 
 ![Catch results](../../figures/final_catch.png)
 
@@ -48,15 +48,30 @@ How catches failed (fast simulator):
 
 | Controller | Hit the tower or an arm | Arrived outside the catch limits | Tipped over in flight |
 |---|---|---|---|
-| Cascade, original gains | 7,043 | 8,404 | 299 |
-| Cascade, search-tuned | 2,378 | 965 | 0 |
-| Tuned + Kalman filter | 2,293 | 791 | 0 |
-| RL seed 0 (sched) | 1,152 | 560 | 0 |
-| RL seed 1 (sched) | 1,209 | 530 | 0 |
-| RL seed 2 (sched) | 1,236 | 548 | 0 |
+| Cascade, original gains | 7,248 | 8,229 | 257 |
+| Cascade, search-tuned | 2,273 | 1,016 | 0 |
+| Tuned + Kalman filter | 2,231 | 808 | 0 |
+| RL seed 0 (sched) | 860 | 567 | 0 |
+| RL seed 1 (sched) | 901 | 501 | 0 |
+| RL seed 2 (sched) | 856 | 550 | 0 |
 
-These RL catch models were trained while the fast simulator still ignored the top of the tower. The test above uses the correct
-tower. The same models are being trained further against it (`bcatch_tower`).
+These RL models continued training from the first version after the fast simulator got its full-height tower. They replaced it because
+they won on selection starts (seed 895001, 16,384 starts): 91.1% against 89.7%, with a gain of 0.5 points required beforehand.
+
+### First version of the RL catch models
+
+Trained while the fast simulator still ignored the top of the tower, tested with the correct tower. On the same starts as the table above
+they caught 90.0%, 89.9%, 89.7%. They were first tested on the Mac's GPU, which draws a different set of starts from the same
+seed number, so compare rows only within one table:
+
+| Controller | Fast simulator, 16,384 starts [95% CI] | MuJoCo, 300 starts [95% CI] | Propellant per catch |
+|---|---|---|---|
+| Cascade, original gains | 3.9% [3.6, 4.2] | 4.7% [2.8, 7.7] | 4,543 kg |
+| Cascade, search-tuned | 79.6% [79.0, 80.2] | 77.3% [72.3, 81.7] | 5,366 kg |
+| Tuned + Kalman filter | 81.2% [80.6, 81.8] | 77.0% [71.9, 81.4] | 5,457 kg |
+| RL seed 0 (sched) | 89.6% [89.1, 90.0] | 88.0% [83.8, 91.2] | 5,177 kg |
+| RL seed 1 (sched) | 89.4% [88.9, 89.8] | 87.3% [83.1, 90.6] | 5,168 kg |
+| RL seed 2 (sched) | 89.1% [88.6, 89.6] | 87.3% [83.1, 90.6] | 5,172 kg |
 
 **MuJoCo correction, 2026-12-22.** Before these runs the MuJoCo model accelerated the stage as if it still had its starting
 mass while propellant burned. It is fixed and tested, and every MuJoCo number on this page was run after the fix.
