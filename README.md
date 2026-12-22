@@ -17,8 +17,6 @@
 - **The sim is checked against five real Falcon 9 landings.** With gains fitted to webcast data, its speed stays within 12.7 m/s (RMS) of the real burns, down from 50 m/s.
 - **It still struggles in strong wind.** At 10 to 12 m/s, more than half the landings fail, mostly too far from the centre or drifting sideways too fast. This is simulation only.
 
-All visuals and parts of the code were made with the help of Claude.
-
 ## More videos
 | One full RL landing | One full RL catch |
 |---|---|
@@ -158,3 +156,5 @@ Two no-training checks (`scripts/diagnose_rl.py`) explain part of the gap: at 20
 
 ## Acknowledgement
 This work utilized the infrastructure for high-performance and high-throughput computing, research data storage and analysis, and scientific software tool integration built, operated, and updated by the Research Cyberinfrastructure Center (RCIC) at the University of California, Irvine (UCI). The RCIC provides cluster-based systems, application software, and scalable storage to directly support the UCI research community. https://rcic.uci.edu
+
+All visuals and parts of the code were created with Claude.
