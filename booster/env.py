@@ -72,6 +72,15 @@ def rotate_T(R, v):          # R^T @ v, batched
     return (R.transpose(-1, -2) @ v.unsqueeze(-1)).squeeze(-1)
 
 
+# catch arms: half gap between them, closing as the pins come down to the arm plane (used by both backends)
+ARM_CLOSED, ARM_OPEN = 3.6, 9.0
+ARM_H_CLOSED, ARM_H_OPEN = 2.0, 20.0     # m of pin height above the arm plane
+
+
+def arm_gap(pin_above):
+    return ARM_CLOSED + (ARM_OPEN - ARM_CLOSED) * ((pin_above - ARM_H_CLOSED) / (ARM_H_OPEN - ARM_H_CLOSED)).clamp(0.0, 1.0)
+
+
 class BoosterEnv:
     def __init__(self, n_envs=256, task: Task | str = "terminal", vehicle: Vehicle | None = None,
                  world: World | None = None, device="cpu", seed=0, dtype=torch.float32):
@@ -316,6 +325,26 @@ class BoosterEnv:
         return acc
 
     # ------------------------------------------------------------------ events
+    def _hits_tower(self, R):
+        """Does the body touch the tower column or the catch arms? Same boxes as the MuJoCo model (mujoco_env.booster_xml).
+        Until 2026-12-22 only a stage whose CoM was below 90 m could hit the 144 m tower, and PPO learned to fly through its top."""
+        T, V = self.task, self.veh
+        kw = dict(device=self.device, dtype=self.dtype)
+        z, lo = R[:, :, 2], -(V.l_bottom - 2.0)
+        def near(p, c, half):                    # distance from points on the body axis to a box, against the body radius
+            return ((p - c).abs() - torch.tensor(half, **kw)).clamp_min(0).norm(dim=-1) < V.radius
+        s = torch.linspace(lo, lo + V.length, 12, **kw)
+        tx, ty, H = T.tower_xy[0], T.tower_xy[1], T.tower_height
+        hit = near(self.pos.unsqueeze(1) + z.unsqueeze(1) * s.view(1, -1, 1), torch.tensor([tx + 12.0, ty, H / 2], **kw),
+                   [T.tower_half, T.tower_half, H / 2]).any(1)
+        sa = ((T.catch_height - self.pos[:, 2]) / z[:, 2].clamp_min(0.2)).clamp(lo, lo + V.length)      # axis point level with the arms
+        p = self.pos + z * sa.unsqueeze(-1)
+        gap = arm_gap(self.pos[:, 2] + T.pin_height * z[:, 2] - T.catch_height)
+        for sg in (-1.0, 1.0):
+            c = torch.stack([torch.full_like(gap, tx + 3.0), ty + sg * gap, torch.full_like(gap, T.catch_height)], -1)
+            hit = hit | near(p, c, [9.0, 0.75, 1.5])
+        return hit
+
     def _check_events(self, prev_pin_z=None):
         T, V = self.task, self.veh
         R = quat_to_mat(self.quat)
@@ -345,10 +374,7 @@ class BoosterEnv:
                  (self.omega.norm(dim=-1) <= T.catch_omega)
             mark(crossed & ok, CAUGHT)
             mark(crossed & ~ok, CATCH_MISS)
-            # tower column sits behind the catch point (+x side); body must not intersect it
-            col = txy + torch.tensor([12.0, 0.0], device=self.device, dtype=self.dtype)
-            d_col = (self.pos[:, :2] - col).norm(dim=-1)
-            mark((d_col < T.tower_radius + V.radius) & (self.pos[:, 2] < T.catch_height + 40), TOWER)
+            mark(self._hits_tower(R), TOWER)
         td = foot_z <= 0.0
         dist = self.pos[:, :2].norm(dim=-1)
         ok_td = (dist <= T.pad_radius) & (self.vel[:, 2].abs() <= T.max_vz_td) & (vh <= T.max_vh_td) & \

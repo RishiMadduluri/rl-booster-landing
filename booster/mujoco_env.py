@@ -27,21 +27,12 @@ import numpy as np
 import torch
 import mujoco
 
-from .env import BoosterEnv, quat_to_mat, rotate, LANDED, TD_FAIL, TIPPED, TOWER, RUNNING
+from .env import ARM_OPEN, arm_gap, BoosterEnv, quat_to_mat, rotate, LANDED, TD_FAIL, TIPPED, TOWER, RUNNING
 from .params import Vehicle, World, Task, get_task
 
 
 # catch arms: distance of each arm's centre line from the catch axis. Closed leaves the grader's 1 m window on
 # each side of the hull (1.83 + 1.0 + half the 1.5 m arm width); they start open and close as the pins come down.
-ARM_CLOSED, ARM_OPEN = 3.6, 9.0
-ARM_H_CLOSED, ARM_H_OPEN = 2.0, 20.0     # m of pin height above the arm plane
-
-
-def arm_gap(pin_above):
-    u = min(max((pin_above - ARM_H_CLOSED) / (ARM_H_OPEN - ARM_H_CLOSED), 0.0), 1.0)
-    return ARM_CLOSED + (ARM_OPEN - ARM_CLOSED) * u
-
-
 def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
     L, r = veh.length, veh.radius
     below = veh.l_bottom - 2.0              # body bottom (engine section) above the feet
@@ -68,7 +59,7 @@ def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
     tower = ""
     if task.catch:
         tx, ty = task.tower_xy
-        tower = (f'<geom name="tower" type="box" size="5 5 72" pos="{tx + 12} {ty} 72" rgba=".35 .37 .4 1"/>\n'
+        tower = (f'<geom name="tower" type="box" size="{task.tower_half} {task.tower_half} {task.tower_height / 2}" pos="{tx + 12} {ty} {task.tower_height / 2}" rgba=".35 .37 .4 1"/>\n'
                  f'<body name="armL" mocap="true" pos="{tx + 3} {ty + ARM_OPEN} {task.catch_height}"><geom name="armL" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n'
                  f'<body name="armR" mocap="true" pos="{tx + 3} {ty - ARM_OPEN} {task.catch_height}"><geom name="armR" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n')
     m = veh.wet_mass
@@ -159,6 +150,10 @@ class MujocoBoosterEnv(BoosterEnv):
         m = self.models[i]; mass = float(self.mass[i])
         m.body_mass[self.bid] = mass
         m.body_inertia[self.bid] = [mass * self.kt, mass * self.kt, mass * self.ka]
+        # MuJoCo reads the mass matrix of a lone free body from this precomputed copy, not from body_mass. Until 2026-12-22 it
+        # was left at the starting mass, so the stage accelerated as if no propellant had burned (up to a third too heavy).
+        m.dof_M0[:6] = [mass] * 3 + [mass * self.kt, mass * self.kt, mass * self.ka]
+        m.body_subtreemass[self.bid] = mass
 
     # -------------------------------------------------------------- physics
     def _physics_step(self, act):
@@ -199,7 +194,7 @@ class MujocoBoosterEnv(BoosterEnv):
 
     def _move_arms(self, i):
         T, d = self.task, self.datas[i]
-        gap = arm_gap(d.qpos[2] + T.pin_height * float(1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)) - T.catch_height)
+        gap = float(arm_gap(torch.tensor(d.qpos[2] + T.pin_height * float(1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)) - T.catch_height)))
         d.mocap_pos[0, 1], d.mocap_pos[1, 1] = T.tower_xy[1] + gap, T.tower_xy[1] - gap
 
     # -------------------------------------------------------------- contacts and grading

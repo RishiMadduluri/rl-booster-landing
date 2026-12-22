@@ -98,7 +98,8 @@ class Task:
     catch_vh: float = 1.0                 # m/s [2612.06528]
     catch_tilt: float = math.radians(5.0)
     catch_omega: float = math.radians(5.0)
-    tower_radius: float = 6.0             # m, tower column keep-out, centred 12 m behind the catch point [est]
+    tower_half: float = 5.0               # m, half width of the square tower, centred 12 m behind the catch point [est]
+    tower_height: float = 144.0           # m [est]
 
 
 # Curriculum: each stage is a Task. Train on one, warm-start the next.

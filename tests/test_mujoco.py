@@ -5,6 +5,7 @@ import torch
 
 mujoco = pytest.importorskip("mujoco")
 from booster.env import BoosterEnv, LANDED, TD_FAIL, TIPPED
+from booster.env import quat_to_mat
 from booster.mujoco_env import MujocoBoosterEnv
 from booster.params import World, get_task
 
@@ -68,3 +69,42 @@ def test_tuned_catch_agrees_with_pytorch():
     c = cascade_from_gains(g, env.veh, env.world)
     res, _ = run_episodes(env, lambda e: c(e.state()))
     assert (res["code"] == CAUGHT).sum() >= 9        # 99% in the PyTorch twin
+
+
+def test_tower_and_arm_hits_agree_with_mujoco():
+    """The fast simulator must see the same tower and arms: it once ignored everything above 90 m, and PPO exploited that."""
+    import mujoco
+    n = 400
+    env = MujocoBoosterEnv(n, "catch", seed=1)
+    g = torch.Generator().manual_seed(0)
+    u = lambda a, b: a + (b - a) * torch.rand(n, generator=g, dtype=env.dtype)
+    pos = torch.stack([u(-8, 24), u(-12, 12), u(25, 185)], -1)
+    ax, th = u(0, 6.283), u(0, 0.12)
+    quat = torch.stack([torch.cos(th / 2), torch.cos(ax) * torch.sin(th / 2), torch.sin(ax) * torch.sin(th / 2), torch.zeros_like(th)], -1)
+    env.pos, env.quat = pos, quat
+    ours = env._hits_tower(quat_to_mat(quat))
+    theirs = []
+    for i, d in enumerate(env.datas):
+        d.qpos[:3], d.qpos[3:7] = pos[i].numpy(), quat[i].numpy()
+        env._move_arms(i); mujoco.mj_forward(env.models[i], d); theirs.append(env._contacts(i)[2])
+    theirs = torch.tensor(theirs)
+    assert 0.1 < theirs.double().mean() < 0.9
+    assert (ours == theirs).double().mean() > 0.97
+
+
+@pytest.mark.parametrize("task", ["landing_burn", "catch"])
+def test_acceleration_follows_the_burned_mass(task):
+    """Thrust on a lighter stage must accelerate it more; MuJoCo caches the mass matrix, so this once stayed at full mass."""
+    env = MujocoBoosterEnv(2, task, seed=3)
+    env.mass = env.mass * torch.tensor([1.0, 0.7], dtype=env.dtype)
+    F = torch.tensor([[2e4, -1e4, 9e5]] * 2, dtype=env.dtype)
+    tau = torch.tensor([[1e5, 5e4, 2e3]] * 2, dtype=env.dtype)
+    env.omega[:] = 0
+    for i, d in enumerate(env.datas):
+        d.qvel[3:6] = 0
+    v0, R = env.vel.clone(), quat_to_mat(env.quat)
+    env._integrate(R, F, tau, torch.zeros(2, dtype=env.dtype), torch.ones(2, dtype=env.dtype))
+    acc = F / env.mass.unsqueeze(-1); acc[:, 2] -= env.world.g
+    assert torch.allclose((env.vel - v0) / env.world.dt, acc, atol=1e-3)
+    I = env.mass.unsqueeze(-1) * torch.tensor([env.kt, env.kt, env.ka], dtype=env.dtype)
+    assert torch.allclose(env.omega / env.world.dt, tau / I, rtol=1e-3)

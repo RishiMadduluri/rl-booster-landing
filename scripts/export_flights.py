@@ -36,6 +36,6 @@ for label, res, traj, codes, ok, V in runs:
                  events=dict(ignition=first(lambda f: f["lit"] and f["thrust"] > 0.05), legs=None if T.catch else first(lambda f: low(f) < 160),
                              touchdown=first(lambda f: low(f) < 0.3) or fr[-1]["t"], end=fr[-1]["t"], lit_at_start=bool(fr[0]["lit"])), frames=fr)
         json.dump(d, open(os.path.join(a.out, f"{a.task}_{re.sub('[^A-Za-z0-9]+', '_', label).strip('_')}_{i:02d}.json"), "w"), separators=(",", ":"))
-s = dict(task=a.task, seed=a.seed, n=a.n, landed={r[0]: sum(r[4]) for r in runs},
+s = dict(task=a.task, seed=a.seed, n=a.n, policies=a.policies.split(","), landed={r[0]: sum(r[4]) for r in runs},
          flights=[dict(start=i, wind=round(w["v"][i], 1), outcome={r[0]: r[3][i] for r in runs}) for i in pick])
 json.dump(s, open(os.path.join(a.out, "summary.json"), "w"), indent=1); print(json.dumps(s["flights"]))
