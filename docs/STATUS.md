@@ -2,11 +2,11 @@
 **Done**
 - Final test on never-seen starts for the noisy landing and the tower catch, both simulators: `results/final/README.md`.
 - RL catch models retrained against the full-height tower (`bcatch_tower`, on branch `hpc3-models`) replaced the first version (`bcatch_wide`).
-- MuJoCo mass bug and fast-simulator tower bug fixed with tests. Branch `accurate-vehicle` still has the old MuJoCo code and needs commit `ccf9faf`.
+- MuJoCo mass bug and fast-simulator tower bug fixed with tests.
 - Full-quality videos in `videos/` (not in git, two are over GitHub's 100 MB limit), checked for jumps and flicker: `side_by_side_landing`, `side_by_side_catch`, `full_rl_landing`, `full_rl_catch`.
   The catch videos fly the first version of the RL catch models (seed 0). The older videos there came from the faulty MuJoCo model.
 
-- Project page: `page/index.html` with poster images; with its four `.mp4` files (1080p, 10 to 16 MB each) in git. Hosted privately only.
+- Videos and results are in the README; the clips and four 1080p `.mp4` files (10 to 16 MB each) are in `media/`. The old HTML page was removed on Dec 22; a private hosted copy still exists.
 
 **Next:** anything public waits for Rishi's yes.
 
