@@ -27,7 +27,7 @@ import numpy as np
 import torch
 import mujoco
 
-from .env import ARM_OPEN, arm_gap, BoosterEnv, quat_to_mat, rotate, LANDED, TD_FAIL, TIPPED, TOWER, RUNNING
+from .env import ARM_OPEN, arm_gap, hull_extra, BoosterEnv, quat_to_mat, rotate, LANDED, TD_FAIL, TIPPED, TOWER, RUNNING
 from .params import Vehicle, World, Task, get_task
 
 
@@ -58,10 +58,10 @@ def booster_xml(veh: Vehicle, task: Task, dt: float) -> str:
                  f'euler="0 0 {math.degrees(a):.1f}" rgba=".6 .62 .66 1" contype="0" conaffinity="0"/>\n')
     tower = ""
     if task.catch:
-        tx, ty = task.tower_xy
-        tower = (f'<geom name="tower" type="box" size="{task.tower_half} {task.tower_half} {task.tower_height / 2}" pos="{tx + 12} {ty} {task.tower_height / 2}" rgba=".35 .37 .4 1"/>\n'
-                 f'<body name="armL" mocap="true" pos="{tx + 3} {ty + ARM_OPEN} {task.catch_height}"><geom name="armL" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n'
-                 f'<body name="armR" mocap="true" pos="{tx + 3} {ty - ARM_OPEN} {task.catch_height}"><geom name="armR" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n')
+        (tx, ty), wide = task.tower_xy, hull_extra(veh)
+        tower = (f'<geom name="tower" type="box" size="{task.tower_half} {task.tower_half} {task.tower_height / 2}" pos="{tx + 12 + wide} {ty} {task.tower_height / 2}" rgba=".35 .37 .4 1"/>\n'
+                 f'<body name="armL" mocap="true" pos="{tx + 3 + wide} {ty + ARM_OPEN + wide} {task.catch_height}"><geom name="armL" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n'
+                 f'<body name="armR" mocap="true" pos="{tx + 3 + wide} {ty - ARM_OPEN - wide} {task.catch_height}"><geom name="armR" type="box" size="9 0.75 1.5" rgba=".72 .74 .77 1"/></body>\n')
     m = veh.wet_mass
     kt, _, ka = veh.inertia_per_kg()
     return f"""
@@ -194,7 +194,7 @@ class MujocoBoosterEnv(BoosterEnv):
 
     def _move_arms(self, i):
         T, d = self.task, self.datas[i]
-        gap = float(arm_gap(torch.tensor(d.qpos[2] + T.pin_height * float(1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)) - T.catch_height)))
+        gap = float(arm_gap(torch.tensor(d.qpos[2] + T.pin_height * float(1 - 2 * (d.qpos[4] ** 2 + d.qpos[5] ** 2)) - T.catch_height))) + hull_extra(self.veh)
         d.mocap_pos[0, 1], d.mocap_pos[1, 1] = T.tower_xy[1] + gap, T.tower_xy[1] - gap
 
     # -------------------------------------------------------------- contacts and grading

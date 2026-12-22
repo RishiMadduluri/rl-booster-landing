@@ -12,18 +12,19 @@ import argparse, json, math, os, subprocess, sys, shutil, concurrent.futures as 
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCENE = os.path.join(ROOT, "video", "blender_scene.py")
+SCENE = os.path.join(ROOT, "video", "blender_scene_v2.py")     # detailed vehicle models; v1 kept for reference
 
 
 def broadcast_edl(D):
     ev = D["events"]; end = D["frames"][-1]["t"]
     ign = ev.get("ignition") or 0.0; legs = ev.get("legs") or end - 8; td = ev.get("touchdown") or end - 2
     if D.get("catch"):
-        cuts = [("tracker", 0, 5.0), ("onboard_top", None, end - 11), ("chase", None, end - 6),
-                ("tower", None, end - 1.8), ("arm", None, end)]
+        cap = ev.get("captured", end)     # built around the low tower shot, then an outside view through the catch and settle
+        cuts = [("tracker", 0, 6.0), ("onboard_top", None, 9.0), ("chase", None, 15.0), ("cine", None, cap - 12.0),
+                ("tower", None, cap - 2.6), ("catch_wide", None, end)]
     else:
         cuts = [("tracker", 0, max(ign + 2.7, 5.0)), ("onboard_top", None, min(ign + 10, legs - 8)),
-                ("chase", None, legs - 2.5), ("onboard_engine", None, legs + 2.6), ("chase", None, td - 2.2),
+                ("cine", None, legs - 2.5), ("onboard_engine", None, legs + 2.6), ("cine", None, td - 2.2),
                 ("deck", None, end)]
     out, t = [], 0.0
     for cam, a, b in cuts:
@@ -45,11 +46,13 @@ def parse_edl(s, end):
 
 
 def render_range(args):
-    traj, cam, t0, t1, fps, res, samples, prefix = args
+    traj, cam, t0, t1, fps, res, samples, prefix = args[:8]
+    resume = len(args) > 8 and args[8]
+    seg0 = args[9] if len(args) > 9 else t0
     os.makedirs(os.path.dirname(prefix), exist_ok=True)
     cmd = ["xvfb-run", "-a", "blender", "-b", "-noaudio", "--python", SCENE, "--", "--traj", traj, "--camera", cam,
            "--start", f"{t0:.4f}", "--end", f"{t1:.4f}", "--fps", str(fps), "--res", res, "--samples", str(samples),
-           "--out", prefix]
+           "--out", prefix, "--seg-start", f"{seg0:.4f}"] + (["--resume"] if resume else [])
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
     if "DONE" not in r.stdout:
         sys.stderr.write(r.stdout[-2000:] + r.stderr[-2000:])
@@ -67,6 +70,39 @@ def font(size, bold=False):
     return ImageFont.load_default()
 
 
+import numpy as np
+
+
+class Post:
+    """Camera-and-lens finish: a little barrel distortion and colour fringing on the onboard cameras, highlight
+    bloom, vignette and fine film grain on everything. Cheap numpy work done after Blender."""
+
+    def __init__(self, W, H, seed=0):
+        self.W, self.H = W, H; self.rng = np.random.default_rng(seed)
+        y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+        nx, ny = (x - W / 2) / (W / 2), (y - H / 2) / (W / 2)
+        r2 = nx * nx + ny * ny
+        self.vig = (1.0 - 0.28 * np.clip(r2 / 1.2, 0, 1) ** 1.3)[..., None].astype(np.float32)
+        k = 0.16                                  # barrel distortion for the onboard lenses
+        f = 1 + k * r2
+        self.map = {}
+        for ch, sc in ((0, 1.004), (1, 1.0), (2, 0.996)):     # slight lateral colour fringing
+            sx = np.clip(W / 2 + nx * f * sc * (W / 2) / (1 + k * 0.55), 0, W - 1)
+            sy = np.clip(H / 2 + ny * f * sc * (W / 2) / (1 + k * 0.55), 0, H - 1)
+            self.map[ch] = (sy.astype(np.int32), sx.astype(np.int32))
+
+    def __call__(self, im, cam):
+        a = np.asarray(im.convert("RGB"), dtype=np.float32)
+        if cam.startswith("onboard"):
+            a = np.stack([a[self.map[c][0], self.map[c][1], c] for c in range(3)], -1)
+        lum = a.mean(-1)
+        hi = Image.fromarray(np.clip((a - 232) * 6.0, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(self.W / 70))
+        a = a + 0.35 * np.asarray(hi, dtype=np.float32)
+        a = a * self.vig
+        a = a + self.rng.normal(0, 2.6, a.shape[:2])[..., None]
+        return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
 class Overlay:
     """Bottom-of-frame webcast graphic: booster speed and altitude at left, mission clock on a curved
     timeline in the middle with the flight's events as dots, engine and vertical-speed readout at right."""
@@ -75,7 +111,8 @@ class Overlay:
         self.D, self.W, self.H = D, W, H
         s = H / 720
         self.s = s
-        self.f_big, self.f_mid, self.f_small, self.f_tiny = font(int(30 * s), True), font(int(20 * s), True), font(int(13 * s), True), font(int(11 * s), True)
+        self.f_big, self.f_mid, self.f_small, self.f_tiny = font(int(32 * s), True), font(int(22 * s), True), font(int(16 * s), True), font(int(14 * s), True)
+        self.f_lab = font(int(17 * s), True); self.f_banner = font(int(26 * s), True)
         ev = D["events"]; self.events = []
         if ev.get("ignition") is not None and not ev.get("lit_at_start"):
             self.events.append((ev["ignition"], "LANDING BURN"))
@@ -116,9 +153,18 @@ class Overlay:
         d.text((x0, yb - int(56 * s)), f"{speed:,.0f}", font=self.f_big, fill=white)
         sp_s = f"{speed:,.0f}"; d.text((x0 + d.textlength(sp_s, font=self.f_big) + int(6 * s), yb - int(46 * s)), "KM/H", font=self.f_tiny, fill=grey)
         d.text((x0 + int(168 * s), yb - int(70 * s)), "ALTITUDE", font=self.f_tiny, fill=grey)
-        alt_s = f"{alt:.1f}" if alt >= 1 else f"{alt:.2f}"
+        if alt >= 1:
+            alt_s, unit = f"{alt:.1f}", "KM"
+        else:                                    # final approach: metres, like the webcasts switch to
+            alt_s, unit = f"{alt * 1000:,.0f}", "M"
+        if self.D.get("catch"):                  # for a catch, height of the catch pins above the arms
+            pin = st["pos"][2] + self.D["pin_height"] - self.D["catch_height"]
+            if pin < 250:
+                alt_s = f"{max(pin, 0):,.0f}"; unit = "M TO ARMS"
         d.text((x0 + int(168 * s), yb - int(56 * s)), alt_s, font=self.f_big, fill=white)
-        d.text((x0 + int(168 * s) + d.textlength(alt_s, font=self.f_big) + int(6 * s), yb - int(46 * s)), "KM", font=self.f_tiny, fill=grey)
+        d.text((x0 + int(168 * s) + d.textlength(alt_s, font=self.f_big) + int(6 * s), yb - int(46 * s)), unit, font=self.f_tiny, fill=grey)
+        if speed < 100:                          # slow enough that km/h stops meaning much: show the sink rate too
+            d.text((x0, yb - int(14 * s)), f"DESCENT {max(-vz, 0):.1f} M/S", font=self.f_tiny, fill=grey)
         # right block: engine and vertical speed
         xr = W - int(34 * s)
         thr = st["thrust"] if st.get("lit", True) else 0.0
@@ -141,22 +187,33 @@ class Overlay:
         d.arc(arc_box, start_ang, 270, fill=(255, 255, 255, 230), width=max(2, int(3 * s)))
         for te, name in self.events:
             ang = 270 + (te - t) * deg_per_s
-            if abs(ang - 270) > A:
+            if abs(ang - 270) > A - 4:          # keep event labels clear of the arc ends
                 continue
             a = math.radians(ang); px, py = cx + R * math.cos(a), cy + R * math.sin(a)
             r = 6 * s; passed = te <= t
             d.ellipse((px - r, py - r, px + r, py + r), outline=(255, 255, 255, 240), width=max(2, int(2 * s)),
                       fill=(255, 255, 255, 240) if passed else (20, 20, 25, 200))
             tw = d.textlength(name, font=self.f_tiny)
-            d.text((px - tw / 2, py - r - int(17 * s)), name, font=self.f_tiny, fill=white if not passed else grey)
+            if abs(ang - 270) > 17:               # the clock text sits at the centre of the arc
+                d.text((px - tw / 2, py - r - int(17 * s)), name, font=self.f_tiny, fill=white if not passed else grey)
         pass
-        clock = "T+ 00:%02d:%02d" % (int(t) // 60, int(t) % 60)
+        clock = "SIM TIME %02d:%02d" % (int(t) // 60, int(t) % 60)
         tw = d.textlength(clock, font=self.f_mid)
         d.text((cx - tw / 2, cy - R + int(10 * s)), clock, font=self.f_mid, fill=white)
-        lab = {"onboard_top": "ONBOARD", "onboard_engine": "ONBOARD", "chase": "CHASE", "deck": "DECK CAM",
-               "tracker": "TRACKING", "tower": "TOWER CAM", "arm": "ARM CAM"}.get(cam, cam.upper())
-        d.text((W - int(34 * s) - d.textlength(lab, font=self.f_tiny), int(22 * s)), lab, font=self.f_tiny, fill=(255, 255, 255, 170))
-        d.text((int(34 * s), int(22 * s)), "SIMULATION", font=self.f_tiny, fill=(255, 255, 255, 140))
+        lab = {"onboard_top": "ONBOARD", "onboard_engine": "ONBOARD", "chase": "CHASE", "cine": "CHASE", "deck": "DECK CAM",
+               "tracker": "TRACKING", "tower": "TOWER CAM", "arm": "ARM CAM", "catch_wide": "TOWER WIDE", "aerial": "AERIAL"}.get(cam, cam.upper())
+        m = int(0.05 * H)                        # 5% safe margins, labels on a dark backing
+        for txt, x_right in ((lab, True), ("SIMULATION", False)):
+            tw = d.textlength(txt, font=self.f_lab); pad = int(7 * s)
+            x = W - m - tw if x_right else m
+            d.rounded_rectangle((x - pad, m - pad, x + tw + pad, m + int(20 * s) + pad), int(4 * s), fill=(0, 0, 0, 110))
+            d.text((x, m), txt, font=self.f_lab, fill=(255, 255, 255, 230))
+        ev = self.D["events"]
+        if ev.get("captured") is not None and t >= ev["captured"]:   # after a catch: what is happening now
+            msg = "BOOSTER CAPTURED" + ("  ·  ENGINES OFF" if ev.get("shutdown") and t >= ev["shutdown"] else "")
+            tw = d.textlength(msg, font=self.f_banner); y = int(0.16 * H)
+            d.rounded_rectangle((W / 2 - tw / 2 - 20 * s, y - 12 * s, W / 2 + tw / 2 + 20 * s, y + 40 * s), int(6 * s), fill=(0, 0, 0, 120))
+            d.text((W / 2 - tw / 2, y), msg, font=self.f_banner, fill=(255, 255, 255, 240))
         return Image.alpha_composite(im, layer).convert("RGB")
 
 
@@ -168,6 +225,8 @@ def main():
     ap.add_argument("--samples", type=int, default=12); ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--work", default="/tmp/booster_video"); ap.add_argument("--no-overlay", action="store_true")
     ap.add_argument("--hold", type=float, default=1.5, help="seconds to hold the last frame")
+    ap.add_argument("--resume", action="store_true", help="keep frames already rendered in the work folder")
+    ap.add_argument("--post-only", action="store_true", help="skip Blender; redo graphics and encoding from frames on disk")
     a = ap.parse_args()
     D = json.load(open(a.traj)); end = D["frames"][-1]["t"]
     if a.edl:
@@ -178,30 +237,35 @@ def main():
         edl = [(a.cut, 0.0, end)]
     print("EDL:", [(c, round(x, 2), round(y, 2)) for c, x, y in edl])
     tag = os.path.splitext(os.path.basename(a.out))[0]
-    work = os.path.join(a.work, tag); shutil.rmtree(work, ignore_errors=True); os.makedirs(work)
+    work = os.path.join(a.work, tag)
+    if not a.resume:
+        shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work, exist_ok=True); shutil.rmtree(os.path.join(work, "final"), ignore_errors=True)
     jobs, order = [], []
     for si, (cam, t0, t1) in enumerate(edl):
         n = int(round((t1 - t0) * a.fps))
         k = max(1, min(a.workers, n // 40))
-        bounds = [t0 + (t1 - t0) * i / k for i in range(k + 1)]
+        # split on whole frames so every hand-over keeps an exact 1/fps step (fractional splits made the picture jump)
+        bounds = [t0 + round(n * i / k) / a.fps for i in range(k + 1)]
         for j in range(k):
             # each sub-range renders frames 1..m covering [b_j, b_{j+1}); the last frame of a sub-range is dropped
             pre = os.path.join(work, f"s{si:02d}_{j:02d}", "f_")
-            jobs.append((os.path.abspath(a.traj), cam, bounds[j], bounds[j + 1], a.fps, a.res, a.samples, pre))
+            jobs.append((os.path.abspath(a.traj), cam, bounds[j], bounds[j + 1], a.fps, a.res, a.samples, pre, a.resume, t0))
             order.append((si, j, cam, bounds[j], bounds[j + 1]))
-    with cf.ThreadPoolExecutor(a.workers) as ex:
-        list(ex.map(render_range, jobs))
-    W, H = map(int, a.res.split("x")); ov = Overlay(D, W, H)
+    if not a.post_only:
+        with cf.ThreadPoolExecutor(a.workers) as ex:
+            list(ex.map(render_range, jobs))
+    W, H = map(int, a.res.split("x")); ov = Overlay(D, W, H); post = Post(W, H)
     final = os.path.join(work, "final"); os.makedirs(final)
     idx = 0
     for (si, j, cam, t0, t1), job in zip(order, jobs):
-        d = os.path.dirname(job[-1]); files = sorted(f for f in os.listdir(d) if f.endswith(".png"))
+        d = os.path.dirname(job[7]); files = sorted(f for f in os.listdir(d) if f.endswith(".png"))
         last_sub = (j == max(jj for s2, jj, *_ in order if s2 == si)) and si == len(edl) - 1
         if not last_sub:
             files = files[:-1]
         for fi, f in enumerate(files):
             t = t0 + fi / a.fps
-            im = Image.open(os.path.join(d, f))
+            im = post(Image.open(os.path.join(d, f)), cam)
             if not a.no_overlay:
                 im = ov.draw(im, min(t, end), cam)
             im.save(os.path.join(final, f"{idx:05d}.png")); idx += 1

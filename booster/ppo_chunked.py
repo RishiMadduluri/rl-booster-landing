@@ -20,7 +20,7 @@ import torch
 import torch.nn as nn
 
 from .env import BoosterEnv, LANDED, CAUGHT
-from .controllers import CascadeController
+from .controllers import CascadeController, cascade_from_gains
 
 
 @dataclass
@@ -49,6 +49,8 @@ class PPOConfig:
     log_every: int = 5
     init_from: str = ""           # warm-start checkpoint (curriculum)
     resume: bool = True           # continue from out/state.pt if it exists (preemptible clusters)
+    vehicle: str = "default"      # booster/vehicles.py preset: default, falcon9_b5, superheavy_b2
+    base_gains: str = ""          # key in booster/tuned_gains.json for the residual/gains base controller (default: hand-tuned)
     bc_episodes: int = 0          # behaviour-cloning warm start from the cascade (flat mode), with DAgger rounds
     bc_rounds: int = 2
     curriculum: bool = False      # reverse curriculum: start close to the deck, widen as success climbs
@@ -115,7 +117,7 @@ class Agent:
         self.cfg = cfg
         self.device = env.device
         self.K = max(1, cfg.chunk)
-        self.base = CascadeController(env.veh, env.world) if cfg.mode in ("residual", "gains") else None
+        self.base = make_base(cfg, env) if cfg.mode in ("residual", "gains") else None
         extra = env.act_dim if cfg.mode == "residual" else 0      # residual policy also sees the base action
         out = len(GAIN_KNOBS) if cfg.mode == "gains" else env.act_dim * self.K
         self.out_dim = out
@@ -172,6 +174,14 @@ class Agent:
         self.net.load_state_dict(ck["net"]); self.rms.load_state_dict(ck["rms"])
 
 
+def make_base(cfg, env):
+    """Base controller for residual/gains RL: the cascade, with search-tuned gains if cfg.base_gains names them."""
+    if cfg.base_gains:
+        here = os.path.dirname(os.path.abspath(__file__))
+        return cascade_from_gains(json.load(open(os.path.join(here, "tuned_gains.json")))[cfg.base_gains]["params"], env.veh, env.world)
+    return CascadeController(env.veh, env.world)
+
+
 def bc_pretrain(agent: Agent, env: BoosterEnv, cfg: PPOConfig):
     """Demo-seeded RL: clone the cascade (flat mode), then DAgger rounds where the student flies and the
     cascade labels the states it visits. Only the actor mean and the obs normaliser are trained."""
@@ -205,7 +215,8 @@ def train(cfg: PPOConfig):
     torch.manual_seed(cfg.seed)
     os.makedirs(cfg.out, exist_ok=True)
     base_task = get_task(cfg.task)
-    env = BoosterEnv(cfg.n_envs, base_task, device=cfg.device, seed=cfg.seed)
+    from .vehicles import get_vehicle
+    env = BoosterEnv(cfg.n_envs, base_task, device=cfg.device, seed=cfg.seed, vehicle=get_vehicle(cfg.vehicle))
     agent = Agent(cfg, env)
     if cfg.init_from:
         agent.load(cfg.init_from)

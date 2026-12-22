@@ -1,0 +1,13 @@
+default gains: 0.342 on training seeds
+iter 0: best this round 0.385, best so far 0.385
+iter 1: best this round 0.454, best so far 0.454
+iter 2: best this round 0.472, best so far 0.472
+iter 3: best this round 0.465, best so far 0.472
+iter 4: best this round 0.485, best so far 0.485
+iter 5: best this round 0.478, best so far 0.485
+iter 6: best this round 0.484, best so far 0.485
+iter 7: best this round 0.478, best so far 0.485
+iter 8: best this round 0.481, best so far 0.485
+iter 9: best this round 0.487, best so far 0.487
+landing_burn_f9 Cascade (falcon9_b5_real)    success  41.0% [36.8, 45.4]  |vz|  1.41  |vh|  0.48  miss  14.44 m  tilt  1.4  fuel   5082 kg  {'landed': 205, 'touchdown_fail': 295} {'miss': 284, 'vz': 0, 'vh': 81, 'tilt': 0, 'omega': 0, 'tipped': 0} 12.6789910375656
+landing_burn_f9 Cascade (search-tuned)       success  53.2% [48.8, 57.5]  |vz|  1.35  |vh|  0.58  miss   6.81 m  tilt  1.2  fuel   5196 kg  {'landed': 266, 'touchdown_fail': 234} {'miss': 201, 'vz': 0, 'vh': 110, 'tilt': 0, 'omega': 0, 'tipped': 0} 14.587398709622233

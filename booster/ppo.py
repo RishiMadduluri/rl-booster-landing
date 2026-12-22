@@ -25,11 +25,13 @@ import torch.nn as nn
 from .env import BoosterEnv, LANDED, CAUGHT
 from .controllers import CascadeController, cascade_from_gains, _VEC_GAINS
 from .estimator import StateEstimator
+from .vehicles import get_vehicle
 
 
 @dataclass
 class PPOConfig:
     task: str = "drop"
+    vehicle: str = "default"      # booster/vehicles.py preset: default, falcon9_b5, superheavy_b2
     mode: str = "residual"        # "flat", "residual", "guided" or "sched"
     beta: float = 0.5             # residual scale
     n_envs: int = 256
@@ -133,7 +135,7 @@ N_PRIV = 2 + 8 + 2 + 3 + 3 + 1
 def validate(cfg, agent, seed):
     """Greedy success rate on states used neither for training (seed) nor for the final table (12345)."""
     from .evaluate import run_episodes
-    env = BoosterEnv(cfg.eval_envs, cfg.task, device=cfg.device, seed=seed)
+    env = BoosterEnv(cfg.eval_envs, cfg.task, device=cfg.device, seed=seed, vehicle=get_vehicle(cfg.vehicle))
     res, _ = run_episodes(env, lambda e: agent(e))
     return float(((res["code"] == LANDED) | (res["code"] == CAUGHT)).mean())
 
@@ -303,7 +305,7 @@ class Agent:
 def train(cfg: PPOConfig):
     torch.manual_seed(cfg.seed)
     os.makedirs(cfg.out, exist_ok=True)
-    env = BoosterEnv(cfg.n_envs, cfg.task, device=cfg.device, seed=cfg.seed)
+    env = BoosterEnv(cfg.n_envs, cfg.task, device=cfg.device, seed=cfg.seed, vehicle=get_vehicle(cfg.vehicle))
     env.shaping_gamma = 1.0 if cfg.mode in ("guided", "sched") else 0.99    # 1.0: no per-step bonus for loitering
     env.abort_climb = cfg.mode in ("guided", "sched")
     env.shaping_scale = cfg.shaping

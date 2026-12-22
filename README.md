@@ -13,7 +13,7 @@ Click a picture to open the MP4 (1080p). All are simulation renders.
 | Classical controller against RL, same start | One full RL flight |
 |---|---|
 | [![Landing side by side](page/side_by_side_landing.jpg)](page/side_by_side_landing.mp4)<br>**[Landing](page/side_by_side_landing.mp4)**: classical misses the ship, RL lands | [![Full RL landing](page/full_rl_landing.jpg)](page/full_rl_landing.mp4)<br>**[Full landing](page/full_rl_landing.mp4)**: 11.4 m/s wind, 0.6 m from the centre |
-| [![Tower catch side by side](page/side_by_side_catch.jpg)](page/side_by_side_catch.mp4)<br>**[Tower catch](page/side_by_side_catch.mp4)**: classical hits the tower, RL is caught | [![Full RL catch](page/full_rl_catch.jpg)](page/full_rl_catch.mp4)<br>**[Full catch](page/full_rl_catch.mp4)**: 7.1 m/s wind, 0.1 m from the target |
+| [![Tower catch side by side](page/side_by_side_catch.jpg)](page/side_by_side_catch.mp4)<br>**[Tower catch](page/side_by_side_catch.mp4)**: classical hits the tower, RL is caught | [![Full RL catch](page/full_rl_catch.jpg)](page/full_rl_catch.mp4)<br>**[Full catch](page/full_rl_catch.mp4)**: 7.1 m/s wind, catch pins 0.4 m from the centre (limit 1 m) |
 
 The side-by-side flights were picked to show the difference; over the 96 random starts each came from, landings were 80 with RL against 68,
 and catches 83 against 81. The catch videos fly the first version of the RL catch models (about 90% on the final test, 91% for the current
@@ -24,7 +24,7 @@ ones), and the settling onto the arms is animated. To see everything on one page
 python -m venv .venv; .venv\Scripts\activate
 pip install torch --index-url https://download.pytorch.org/whl/cu124    # CUDA build; match your driver at pytorch.org
 pip install -r requirements.txt mujoco
-python -m pytest -q tests                                                 # 26 tests, ~15 s
+python -m pytest -q tests                                                 # 27 tests, ~15 s
 python scripts/bench.py --device cuda                                     # how many envs your GPU handles
 python scripts/mujoco_view.py --task terminal                             # watch the cascade land, live MuJoCo window
 python scripts/evaluate.py --tasks drop,terminal,landing_burn --controllers cascade --episodes 500
@@ -45,7 +45,16 @@ python scripts/make_video.py --traj video/traj/landing_burn_Cascade_tuned_03.jso
 python scripts/make_video.py --traj ... --cut onboard_top --out video/out/landing_onboard.mp4    # any one camera, whole flight
 bash video/render_all.sh                                                                         # all three landing videos
 ```
-Needs Blender 4.x (`blender` on PATH; on a headless Linux box run under `xvfb-run`, which the script does) and ffmpeg. The scene (`video/blender_scene.py`) builds the stage with lattice grid fins, folding legs, a gimballed engine and an emissive plume that lights and splashes across the deck, a drone ship or a lattice tower with arms, a physical sky and sea. EEVEE renders 720p at about 10 s a frame per CPU worker; a GPU renders it in real time-ish. New renders go to `video/out/`, which git ignores; the four finished videos are in `page/`. The finished videos used `video/blender5_mac.patch` (Blender 5 on macOS) and `video/side_by_side.py`.
+Needs Blender 4.x (`blender` on PATH; on a headless Linux box run under `xvfb-run`, which the script does) and ffmpeg. The scene (`video/blender_scene.py`) builds the stage with lattice grid fins, folding legs, a gimballed engine and an emissive plume that lights and splashes across the deck, a drone ship or a lattice tower with arms, a physical sky and sea. EEVEE renders 720p at about 10 s a frame per CPU worker; a GPU renders it in real time-ish. New renders go to `video/out/`, which git ignores; the four finished videos are in `page/`. The finished videos used `video/blender5_mac.patch` (Blender 5 on macOS; it applies to the renderer at commit `d02385b`, not to the current files) and `video/side_by_side.py`.
+
+## Accurate vehicle and sim vs real
+- **Presets with sources** (`booster/vehicles.py`): `falcon9_b5` (47.1 m with interstage, 3.66 m, ~25 t dry, one Merlin 1D at 845 kN, 40% throttle floor, Isp 282 s, ~18 m legs, titanium grid fins) and `superheavy_b2` (71 m, 9 m, 275 t dry, landing on the centre 3 Raptor 2). Every number is tagged published, fitted or estimated. `Vehicle()` stays the default the earlier runs used.
+- **Real landing burns** (`scripts/fit_telemetry.py`): five return-to-launch-site landings from webcast telemetry (shahar603/Telemetry-Data). Real burns light near 4 km at ~300 m/s and brake for 26-28 s. Pre-ignition deceleration fixes the drag; the 40-100% throttle band brackets the mass. Table: [results/telemetry_fit.md](results/telemetry_fit.md); figure: `renders/telemetry_fit.png`.
+- **Fitted braking profile** (`scripts/fit_profile.py`): flying from each real ignition state, the sim's speed-vs-altitude error drops from 50 m/s (gains tuned for the old vehicle) to 12.7 m/s, with simulated burns of 28-29 s. Gains: `tuned_gains.json["falcon9_b5_real"]`.
+- **Detailed 3D models** (`video/vehicles_blender.py`, scene `video/blender_scene_v2.py`): nine-engine octaweb with the centre engine lower, diagonal-lattice grid fins, tapered legs with pneumatic struts and level foot pads, soot pattern, interstage, raceway and nitrogen thruster pods; Super Heavy with 33 Raptors (3 + 10 + 20), welded 1.83 m rings, chines, vented interstage, four grid fins and catch hardpoints; a lattice tower with arms sized to the vehicle; a simulated ocean around the drone ship, plume shock diamonds and smoke.
+- **Super Heavy tower catch** (`catch_sh`, `superheavy_b2`): the search-tuned cascade (shaped score: success plus credit for slow, centred arrivals) catches **98.7% [96.6, 99.5]** of 300 held-out starts, against 13.0% for the hand-tuned gains; flown in MuJoCo with the solid tower and arms, 16 of 16 were caught. A 25 t propellant reserve ran dry above the arms; the preset now carries an estimated 60 t.
+- **Robust accurate Falcon 9** (`landing_burn_f9`: 3.6-4.3 km, 280-310 m/s, up to 120 m off the pad, 8 m/s wind and gusts): searching the gains with a penalty on the webcast-profile error lifts held-out landings from 41.0% to **53.2% [48.8, 57.5]** while keeping the profile within 14.6 m/s. Residual PPO on top (discount 0.999, 2e7 CPU steps) reached 50.8%: no gain yet; that run is in the HPC3 prompt at GPU scale.
+- **Accurate-vehicle page** (`site/index.html`; its videos are not in git, so they only play where they were rendered): the videos, sim vs real, the specs table and the RL findings on one page.
 
 ## The showcase (`showcase/index.html`)
 `scripts/build_showcase.py` flies every controller from the **same** starting states in MuJoCo and builds one page:

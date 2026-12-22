@@ -1,0 +1,11 @@
+default gains: 0.098 on training seeds
+iter 0: best this round 0.169, best so far 0.169
+iter 1: best this round 0.201, best so far 0.201
+iter 2: best this round 0.202, best so far 0.202
+iter 3: best this round 0.225, best so far 0.225
+iter 4: best this round 0.235, best so far 0.235
+iter 5: best this round 0.251, best so far 0.251
+iter 6: best this round 0.268, best so far 0.268
+iter 7: best this round 0.290, best so far 0.290
+catch_sh Cascade (hand-tuned)         success   0.0% [ 0.0,  1.3]  |vz| 24.05  |vh|  1.41  miss   3.70 m  tilt  3.5  fuel    nan kg  {'catch_miss': 212, 'tilt_over': 25, 'hit_tower': 63} {'miss': 73, 'vz': 212, 'vh': 136, 'tilt': 90, 'omega': 64, 'tipped': 0}
+catch_sh Cascade (search-tuned)       success   1.0% [ 0.3,  2.9]  |vz| 13.85  |vh|  0.30  miss   1.30 m  tilt  0.6  fuel  24667 kg  {'caught': 3, 'catch_miss': 283, 'hit_tower': 14} {'miss': 21, 'vz': 254, 'vh': 12, 'tilt': 0, 'omega': 0, 'tipped': 0}

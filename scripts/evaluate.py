@@ -13,6 +13,7 @@ from booster.mujoco_env import MujocoBoosterEnv
 from booster.controllers import CascadeController, LCvxController, cascade_from_gains
 from booster.evaluate import run_episodes, summarize, fmt
 from booster.policies import load_agent
+from booster.vehicles import get_vehicle
 
 p = argparse.ArgumentParser()
 p.add_argument("--tasks", default="drop,terminal,landing_burn,landing_burn_dr,catch")
@@ -23,14 +24,17 @@ p.add_argument("--seed", type=int, default=12345)
 p.add_argument("--device", default="cpu")
 p.add_argument("--backend", default="torch", choices=["torch", "mujoco"])
 p.add_argument("--out", default="results/results.md")
+p.add_argument("--vehicle", default="default", help="booster/vehicles.py preset")
+p.add_argument("--gains", default="", help="tuned_gains.json key for a 'tuned' controller entry")
 a = p.parse_args()
 os.makedirs(os.path.dirname(a.out), exist_ok=True)
 rows = []
 for task in a.tasks.split(","):
     entries = [("ctl", c) for c in a.controllers.split(",") if c] + [("ck", c) for c in a.checkpoints.split(",") if c]
     for kind, name in entries:
-        env = (MujocoBoosterEnv(a.episodes, task, seed=a.seed) if a.backend == "mujoco"
-               else BoosterEnv(a.episodes, task, device=a.device, seed=a.seed))
+        veh = get_vehicle(a.vehicle)
+        env = (MujocoBoosterEnv(a.episodes, task, seed=a.seed, vehicle=veh) if a.backend == "mujoco"
+               else BoosterEnv(a.episodes, task, device=a.device, seed=a.seed, vehicle=veh))
         hook = None
         if kind == "ck":
             agent, cfg = load_agent(name, env, a.device)
@@ -42,8 +46,8 @@ for task in a.tasks.split(","):
             c = cascade_from_gains(json.load(open("booster/tuned_gains_est.json"))[task]["params"], env.veh, env.world)
             est = StateEstimator(env); fn, label = (lambda e: c(est(e.state()))), "Cascade (search-tuned) + Kalman filter"
         elif name == "tuned":
-            c = cascade_from_gains(json.load(open("booster/tuned_gains.json"))[task]["params"], env.veh, env.world)
-            fn, label = (lambda e: c(e.state())), "Cascade (search-tuned)"
+            c = cascade_from_gains(json.load(open("booster/tuned_gains.json"))[a.gains or task]["params"], env.veh, env.world)
+            fn, label = (lambda e: c(e.state())), f"Cascade ({a.gains})" if a.gains else "Cascade (search-tuned)"
         else:
             c = CascadeController(env.veh, env.world); fn, label = (lambda e: c(e.state())), "Cascade"
         t0 = time.time()

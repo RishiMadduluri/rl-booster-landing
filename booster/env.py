@@ -77,6 +77,11 @@ ARM_CLOSED, ARM_OPEN = 3.6, 9.0
 ARM_H_CLOSED, ARM_H_OPEN = 2.0, 20.0     # m of pin height above the arm plane
 
 
+def hull_extra(veh):
+    """Metres of radius beyond Falcon 9's 1.83 m. The tower column and arms move out by this much for a wider stage."""
+    return veh.radius - 1.83
+
+
 def arm_gap(pin_above):
     return ARM_CLOSED + (ARM_OPEN - ARM_CLOSED) * ((pin_above - ARM_H_CLOSED) / (ARM_H_OPEN - ARM_H_CLOSED)).clamp(0.0, 1.0)
 
@@ -334,14 +339,14 @@ class BoosterEnv:
         def near(p, c, half):                    # distance from points on the body axis to a box, against the body radius
             return ((p - c).abs() - torch.tensor(half, **kw)).clamp_min(0).norm(dim=-1) < V.radius
         s = torch.linspace(lo, lo + V.length, 12, **kw)
-        tx, ty, H = T.tower_xy[0], T.tower_xy[1], T.tower_height
-        hit = near(self.pos.unsqueeze(1) + z.unsqueeze(1) * s.view(1, -1, 1), torch.tensor([tx + 12.0, ty, H / 2], **kw),
+        tx, ty, H, wide = T.tower_xy[0], T.tower_xy[1], T.tower_height, hull_extra(V)
+        hit = near(self.pos.unsqueeze(1) + z.unsqueeze(1) * s.view(1, -1, 1), torch.tensor([tx + 12.0 + wide, ty, H / 2], **kw),
                    [T.tower_half, T.tower_half, H / 2]).any(1)
         sa = ((T.catch_height - self.pos[:, 2]) / z[:, 2].clamp_min(0.2)).clamp(lo, lo + V.length)      # axis point level with the arms
         p = self.pos + z * sa.unsqueeze(-1)
-        gap = arm_gap(self.pos[:, 2] + T.pin_height * z[:, 2] - T.catch_height)
+        gap = arm_gap(self.pos[:, 2] + T.pin_height * z[:, 2] - T.catch_height) + wide
         for sg in (-1.0, 1.0):
-            c = torch.stack([torch.full_like(gap, tx + 3.0), ty + sg * gap, torch.full_like(gap, T.catch_height)], -1)
+            c = torch.stack([torch.full_like(gap, tx + 3.0 + wide), ty + sg * gap, torch.full_like(gap, T.catch_height)], -1)
             hit = hit | near(p, c, [9.0, 0.75, 1.5])
         return hit
 

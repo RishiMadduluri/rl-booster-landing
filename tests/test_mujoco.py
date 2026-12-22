@@ -71,14 +71,17 @@ def test_tuned_catch_agrees_with_pytorch():
     assert (res["code"] == CAUGHT).sum() >= 9        # 99% in the PyTorch twin
 
 
-def test_tower_and_arm_hits_agree_with_mujoco():
+@pytest.mark.parametrize("task,vehicle", [("catch", "default"), ("catch_sh", "superheavy_b2")])
+def test_tower_and_arm_hits_agree_with_mujoco(task, vehicle):
     """The fast simulator must see the same tower and arms: it once ignored everything above 90 m, and PPO exploited that."""
     import mujoco
+    from booster.vehicles import get_vehicle
     n = 400
-    env = MujocoBoosterEnv(n, "catch", seed=1)
+    env = MujocoBoosterEnv(n, task, seed=1, vehicle=get_vehicle(vehicle))
+    lift = env.task.catch_height - 50.0
     g = torch.Generator().manual_seed(0)
     u = lambda a, b: a + (b - a) * torch.rand(n, generator=g, dtype=env.dtype)
-    pos = torch.stack([u(-8, 24), u(-12, 12), u(25, 185)], -1)
+    pos = torch.stack([u(-8, 24), u(-12, 12), u(25, 185) + lift], -1)
     ax, th = u(0, 6.283), u(0, 0.12)
     quat = torch.stack([torch.cos(th / 2), torch.cos(ax) * torch.sin(th / 2), torch.sin(ax) * torch.sin(th / 2), torch.zeros_like(th)], -1)
     env.pos, env.quat = pos, quat
