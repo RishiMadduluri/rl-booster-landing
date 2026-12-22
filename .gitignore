@@ -4,6 +4,6 @@ __pycache__/
 runs/**/state.pt
 runs/**/state.pt.tmp
 *.mp4
-!page/*.mp4
+!media/*.mp4
 .venv/
 video/out/

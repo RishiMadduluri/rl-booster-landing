@@ -6,7 +6,7 @@
 - Full-quality videos in `videos/` (not in git, two are over GitHub's 100 MB limit), checked for jumps and flicker: `side_by_side_landing`, `side_by_side_catch`, `full_rl_landing`, `full_rl_catch`.
   The catch videos fly the first version of the RL catch models (seed 0). The older videos there came from the faulty MuJoCo model.
 
-- Project page: `page/index.html` with poster images; with its four `.mp4` files (1080p, 10 to 16 MB each) in git. Hosted privately only.
+- Videos and results are in the README; the clips and four 1080p `.mp4` files (10 to 16 MB each) are in `media/`. The old HTML page was removed on Dec 22; a private hosted copy still exists.
 
 - Branch `merge-accurate-vehicle` brings in the cloud session's `accurate-vehicle` work: sourced Falcon 9 and Super Heavy presets, the webcast
   telemetry fit and new 3D models. The tower and arms now move out with the stage's radius in both simulators. The final models fly exactly as
